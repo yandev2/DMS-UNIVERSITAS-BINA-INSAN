@@ -1,0 +1,21 @@
+[Unit]
+Description=DMS UNIVBI Web SSR Server (TanStack Start)
+After=network.target dms-api.service
+
+[Service]
+Type=simple
+User=deploy
+Group=deploy
+WorkingDirectory=/var/www/dms-univbi/current
+Environment=NODE_ENV=production
+EnvironmentFile=/var/www/dms-univbi/shared/.env
+ExecStart=/usr/bin/node /var/www/dms-univbi/current/apps/web/server.mjs
+Restart=always
+RestartSec=3
+TimeoutStopSec=15
+NoNewPrivileges=true
+ProtectSystem=full
+
+[Install]
+WantedBy=multi-user.target
+

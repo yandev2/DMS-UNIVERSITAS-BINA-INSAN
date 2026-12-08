@@ -1,0 +1,23 @@
+[Unit]
+Description=DMS UNIVBI Background Worker (BullMQ + Scheduler)
+After=network.target postgresql.service redis-server.service
+
+[Service]
+Type=simple
+User=deploy
+Group=deploy
+WorkingDirectory=/var/www/dms-univbi/current
+Environment=NODE_ENV=production
+EnvironmentFile=/var/www/dms-univbi/shared/.env
+ExecStart=/usr/bin/node /var/www/dms-univbi/current/apps/worker/dist/index.js
+Restart=always
+RestartSec=5
+KillSignal=SIGTERM
+TimeoutStopSec=25
+NoNewPrivileges=true
+ProtectSystem=full
+ReadWritePaths=/var/www/dms-univbi/shared/storage /var/www/dms-univbi/shared/logs
+
+[Install]
+WantedBy=multi-user.target
+

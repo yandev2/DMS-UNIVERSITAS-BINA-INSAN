@@ -1,0 +1,67 @@
+# ==============================================================================
+# DMS UNIVBI — Production Nginx Reverse Proxy Template (1 Domain Same-Origin)
+# Salin ke /etc/nginx/sites-available/dms.ryandev.cloud lalu jalankan:
+#   sudo ln -sfn /etc/nginx/sites-available/dms.ryandev.cloud /etc/nginx/sites-enabled/
+#   sudo nginx -t && sudo systemctl reload nginx
+#   sudo certbot --nginx -d dms.ryandev.cloud
+# ==============================================================================
+
+upstream dms_web {
+    server 127.0.0.1:3001;
+    keepalive 32;
+}
+
+upstream dms_api {
+    server 127.0.0.1:4001;
+    keepalive 32;
+}
+
+server {
+    listen 80;
+    listen [::]:80;
+    server_name dms.ryandev.cloud;
+
+    # Batas upload 65 MB (selaras limit dokumen DMS 60 MB + overhead multipart)
+    client_max_body_size 65m;
+    server_tokens off;
+
+    gzip on;
+    gzip_comp_level 5;
+    gzip_min_length 1024;
+    gzip_types text/plain text/css application/json application/javascript application/xml image/svg+xml;
+
+    # Backend API (/api/v1/*)
+    location /api/ {
+        proxy_pass http://dms_api;
+        proxy_http_version 1.1;
+        proxy_set_header Connection "";
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_read_timeout 120s;
+        proxy_send_timeout 120s;
+    }
+
+    # Health Probe API
+    location = /health/ready {
+        proxy_pass http://dms_api;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+    }
+
+    # Frontend TanStack Start SSR
+    location / {
+        proxy_pass http://dms_web;
+        proxy_http_version 1.1;
+        proxy_set_header Connection "";
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_read_timeout 60s;
+    }
+}

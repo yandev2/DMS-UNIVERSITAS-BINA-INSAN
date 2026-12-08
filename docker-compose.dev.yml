@@ -1,0 +1,39 @@
+services:
+  postgres:
+    image: postgres:19-alpine
+    container_name: dms-univbi-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-dms_user}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-dms_secret_dev}
+      POSTGRES_DB: ${POSTGRES_DB:-dms_univbi}
+      TZ: Asia/Jakarta
+    ports:
+      - '${POSTGRES_PORT:-5432}:5432'
+    volumes:
+      - dms_postgres_data:/var/lib/postgresql/data
+      - ./packages/db/docker/init.sql:/docker-entrypoint-initdb.d/01-init.sql:ro
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U ${POSTGRES_USER:-dms_user} -d ${POSTGRES_DB:-dms_univbi}']
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  valkey:
+    image: valkey/valkey:9-alpine
+    container_name: dms-univbi-valkey
+    restart: unless-stopped
+    command: valkey-server --appendonly yes --maxmemory-policy noeviction
+    ports:
+      - '${VALKEY_PORT:-6379}:6379'
+    volumes:
+      - dms_valkey_data:/data
+    healthcheck:
+      test: ['CMD', 'valkey-cli', 'ping']
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  dms_postgres_data:
+  dms_valkey_data:

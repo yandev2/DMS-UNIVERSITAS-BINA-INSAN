@@ -1,0 +1,136 @@
+services:
+  postgres:
+    image: postgres:17-alpine
+    container_name: dms-univbi-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-dms_univbi}
+      POSTGRES_USER: ${POSTGRES_USER:-dms_user}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD wajib diisi}
+      TZ: Asia/Jakarta
+    volumes:
+      - dms_pg_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U ${POSTGRES_USER:-dms_user} -d ${POSTGRES_DB:-dms_univbi}']
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  valkey:
+    image: valkey/valkey:8-alpine
+    container_name: dms-univbi-valkey
+    restart: unless-stopped
+    command:
+      [
+        'valkey-server',
+        '--appendonly',
+        'yes',
+        '--requirepass',
+        '${VALKEY_PASSWORD:?VALKEY_PASSWORD wajib diisi}',
+      ]
+    volumes:
+      - dms_valkey_data:/data
+    healthcheck:
+      test: ['CMD', 'valkey-cli', '-a', '${VALKEY_PASSWORD}', 'ping']
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  api:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.api
+    container_name: dms-univbi-api
+    restart: unless-stopped
+    env_file:
+      - .env.production
+    environment:
+      NODE_ENV: production
+      API_HOST: 0.0.0.0
+      API_PORT: 4000
+      TRUST_PROXY: 'true'
+      TZ: Asia/Jakarta
+      WEB_PUBLIC_URL: ${WEB_PUBLIC_URL:-https://dms.univbinainsan.ac.id}
+      DATABASE_URL: postgresql://${POSTGRES_USER:-dms_user}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-dms_univbi}
+      VALKEY_URL: redis://:${VALKEY_PASSWORD}@valkey:6379
+      STORAGE_PRIVATE_DIR: /app/storage/private
+      STORAGE_PUBLIC_DIR: /app/storage/public
+      STORAGE_BACKUP_DIR: /app/storage/backups
+    volumes:
+      - dms_storage_private:/app/storage/private
+      - dms_storage_public:/app/storage/public
+      - dms_storage_backups:/app/storage/backups
+    depends_on:
+      postgres:
+        condition: service_healthy
+      valkey:
+        condition: service_healthy
+    healthcheck:
+      test: ['CMD-SHELL', 'wget -qO- http://localhost:4000/api/v1/health/live || exit 1']
+      interval: 15s
+      timeout: 5s
+      retries: 5
+
+  worker:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.worker
+    container_name: dms-univbi-worker
+    restart: unless-stopped
+    env_file:
+      - .env.production
+    environment:
+      NODE_ENV: production
+      TZ: Asia/Jakarta
+      DATABASE_URL: postgresql://${POSTGRES_USER:-dms_user}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-dms_univbi}
+      VALKEY_URL: redis://:${VALKEY_PASSWORD}@valkey:6379
+      API_INTERNAL_URL: http://api:4000
+    depends_on:
+      api:
+        condition: service_healthy
+      valkey:
+        condition: service_healthy
+
+  web:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.web
+      args:
+        VITE_API_URL: ${WEB_PUBLIC_URL:-https://dms.univbinainsan.ac.id}
+    container_name: dms-univbi-web
+    restart: unless-stopped
+    environment:
+      NODE_ENV: production
+      HOST: 0.0.0.0
+      PORT: 3000
+      TZ: Asia/Jakarta
+      VITE_API_URL: ${WEB_PUBLIC_URL:-https://dms.univbinainsan.ac.id}
+    depends_on:
+      api:
+        condition: service_healthy
+
+  caddy:
+    image: caddy:2-alpine
+    container_name: dms-univbi-caddy
+    restart: unless-stopped
+    ports:
+      - '80:80'
+      - '443:443'
+    environment:
+      DOMAIN_NAME: ${DOMAIN_NAME:-dms.univbinainsan.ac.id}
+    volumes:
+      - ./docker/Caddyfile:/etc/caddy/Caddyfile:ro
+      - dms_caddy_data:/data
+      - dms_caddy_config:/config
+    depends_on:
+      - api
+      - web
+
+volumes:
+  dms_pg_data:
+  dms_valkey_data:
+  dms_storage_private:
+  dms_storage_public:
+  dms_storage_backups:
+  dms_caddy_data:
+  dms_caddy_config:

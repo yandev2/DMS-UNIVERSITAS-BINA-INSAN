@@ -1,0 +1,50 @@
+{
+  "name": "@dms/api",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./app-type": {
+      "types": "./src/app.ts"
+    }
+  },
+  "scripts": {
+    "dev": "tsx watch src/index.ts",
+    "build": "tsc -p tsconfig.json",
+    "start": "node dist/index.js",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run src",
+    "clean": "node -e \"require('fs').rmSync('dist', { recursive: true, force: true })\""
+  },
+  "dependencies": {
+    "@dms/db": "workspace:*",
+    "@dms/env": "workspace:*",
+    "@dms/logger": "workspace:*",
+    "@dms/shared": "workspace:*",
+    "@dms/storage": "workspace:*",
+    "@hono/node-server": "^2.1.11",
+    "@hono/zod-validator": "^0.9.1",
+    "archiver": "^8.0.0",
+    "better-auth": "catalog:",
+    "bullmq": "catalog:",
+    "docxtemplater": "^3.71.1",
+    "drizzle-orm": "catalog:",
+    "exceljs": "^4.4.0",
+    "hono": "catalog:",
+    "ioredis": "catalog:",
+    "pdf-lib": "^1.17.1",
+    "pizzip": "^3.3.0",
+    "qrcode": "^1.5.4",
+    "sharp": "^0.35.6",
+    "zod": "catalog:"
+  },
+  "devDependencies": {
+    "@types/archiver": "^8.0.0",
+    "@types/node": "catalog:",
+    "@types/qrcode": "^1.5.6",
+    "pino-pretty": "catalog:",
+    "tsx": "catalog:",
+    "typescript": "catalog:",
+    "vitest": "catalog:"
+  }
+}

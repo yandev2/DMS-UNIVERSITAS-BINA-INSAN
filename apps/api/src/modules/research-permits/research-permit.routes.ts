@@ -1,0 +1,180 @@
+import { Hono } from 'hono';
+import { zValidator } from '@hono/zod-validator';
+import { z } from 'zod';
+import {
+  bulkIssueResearchPermitSchema,
+  issueResearchPermitSchema,
+  PERMISSIONS,
+  rejectResearchPermitSchema,
+  researchPermitListQuerySchema,
+  submitPublicResearchPermitSchema,
+  trackResearchPermitQuerySchema,
+} from '@dms/shared';
+import {
+  getClientMeta,
+  requireAuth,
+  requirePermission,
+  type AppVariables,
+} from '../../core/auth/middleware.js';
+import { BadRequestError } from '../../core/errors/app-error.js';
+import { ok } from '../../core/http/response.js';
+import { verifyInternalWorkerToken } from '../../core/security/crypto-keys.js';
+import { processResearchPermitRequest } from './research-permit.processor.js';
+import * as permitService from './research-permit.service.js';
+
+function parsePositiveId(raw: string, label: string): number {
+  const id = Number(raw);
+  if (!Number.isInteger(id) || id <= 0) {
+    throw new BadRequestError(`ID ${label} tidak valid.`);
+  }
+  return id;
+}
+
+const internalProcessBodySchema = z.object({
+  requestId: z.coerce.number().int().positive(),
+  actorId: z.coerce.number().int().positive(),
+  requiresWetSignature: z.boolean().optional(),
+  letterDate: z.string().date().optional(),
+});
+
+export const publicResearchPermitRoutes = new Hono()
+  .get('/prodis', async (c) => {
+    const prodis = await permitService.listPublicProdiOptions();
+    return c.json(ok(prodis));
+  })
+  .post('/', zValidator('json', submitPublicResearchPermitSchema), async (c) => {
+    const result = await permitService.submitPublicResearchPermit(
+      c.req.valid('json'),
+      getClientMeta(c),
+    );
+    return c.json(ok(result), 201);
+  })
+  .get('/track', zValidator('query', trackResearchPermitQuerySchema), async (c) => {
+    const { code, nim } = c.req.valid('query');
+    const result = await permitService.trackPublicResearchPermit(code, nim);
+    return c.json(ok(result));
+  })
+  .get('/download', zValidator('query', trackResearchPermitQuerySchema), async (c) => {
+    const { code, nim } = c.req.valid('query');
+    const file = await permitService.downloadPublicResearchPermitPdf(code, nim, getClientMeta(c));
+    return new Response(new Uint8Array(file.buffer), {
+      headers: {
+        'Content-Type': 'application/pdf',
+        'Content-Disposition': `attachment; filename="${file.fileName}"`,
+        'X-Content-Type-Options': 'nosniff',
+        'Cache-Control': 'no-store',
+      },
+    });
+  });
+
+export const adminResearchPermitRoutes = new Hono<{ Variables: AppVariables }>()
+  .use('*', requireAuth)
+  .get(
+    '/',
+    requirePermission(PERMISSIONS.LETTER_MANAGE_CENTRAL),
+    zValidator('query', researchPermitListQuerySchema),
+    async (c) => {
+      const result = await permitService.listResearchPermitRequests(
+        c.get('authUser'),
+        c.req.valid('query'),
+      );
+      return c.json(ok(result.items, result.meta));
+    },
+  )
+  .post(
+    '/:id/issue',
+    requirePermission(PERMISSIONS.LETTER_MANAGE_CENTRAL),
+    zValidator('json', issueResearchPermitSchema),
+    async (c) => {
+      const id = parsePositiveId(c.req.param('id'), 'permohonan');
+      const result = await permitService.issueSingleResearchPermit(
+        id,
+        c.req.valid('json'),
+        c.get('authUser'),
+      );
+      return c.json(ok(result));
+    },
+  )
+  .post(
+    '/bulk-issue',
+    requirePermission(PERMISSIONS.LETTER_MANAGE_CENTRAL),
+    zValidator('json', bulkIssueResearchPermitSchema),
+    async (c) => {
+      const result = await permitService.issueBulkResearchPermits(
+        c.req.valid('json'),
+        c.get('authUser'),
+      );
+      return c.json(ok(result));
+    },
+  )
+  .post(
+    '/:id/reject',
+    requirePermission(PERMISSIONS.LETTER_MANAGE_CENTRAL),
+    zValidator('json', rejectResearchPermitSchema),
+    async (c) => {
+      const id = parsePositiveId(c.req.param('id'), 'permohonan');
+      await permitService.rejectResearchPermit(
+        id,
+        c.req.valid('json').rejectionReason,
+        c.get('authUser'),
+        getClientMeta(c),
+      );
+      return c.json(ok({ rejected: true }));
+    },
+  )
+  .delete('/:id', requirePermission(PERMISSIONS.LETTER_MANAGE_CENTRAL), async (c) => {
+    const id = parsePositiveId(c.req.param('id'), 'permohonan');
+    await permitService.deleteResearchPermitRequest(id, c.get('authUser'), getClientMeta(c));
+    return c.json(ok({ deleted: true }));
+  })
+  .get('/templates', requirePermission(PERMISSIONS.LETTER_MANAGE_CENTRAL), async (c) => {
+    const items = await permitService.listUnitTemplates(c.get('authUser'));
+    return c.json(ok(items));
+  })
+  .post('/templates/:unitId', requirePermission(PERMISSIONS.LETTER_MANAGE_CENTRAL), async (c) => {
+    const unitId = parsePositiveId(c.req.param('unitId'), 'unit');
+    const body = await c.req.parseBody();
+    const rawFile = body['file'];
+    if (!(rawFile instanceof File) || rawFile.size === 0) {
+      throw new BadRequestError('Berkas template .docx wajib diunggah.');
+    }
+    const buffer = Buffer.from(await rawFile.arrayBuffer());
+    const updated = await permitService.uploadUnitTemplate(
+      unitId,
+      { buffer, fileName: rawFile.name },
+      c.get('authUser'),
+      getClientMeta(c),
+    );
+    return c.json(ok(updated));
+  })
+  .get(
+    '/templates/:unitId/download',
+    requirePermission(PERMISSIONS.LETTER_MANAGE_CENTRAL),
+    async (c) => {
+      const unitId = parsePositiveId(c.req.param('unitId'), 'unit');
+      const file = await permitService.downloadUnitTemplate(unitId, c.get('authUser'));
+      return new Response(new Uint8Array(file.buffer), {
+        headers: {
+          'Content-Type': 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+          'Content-Disposition': `attachment; filename="${file.fileName}"`,
+          'X-Content-Type-Options': 'nosniff',
+        },
+      });
+    },
+  )
+  .delete('/templates/:unitId', requirePermission(PERMISSIONS.LETTER_MANAGE_CENTRAL), async (c) => {
+    const unitId = parsePositiveId(c.req.param('unitId'), 'unit');
+    await permitService.deleteUnitTemplate(unitId, c.get('authUser'), getClientMeta(c));
+    return c.json(ok({ deleted: true }));
+  });
+
+export const internalResearchPermitRoutes = new Hono().post(
+  '/process',
+  zValidator('json', internalProcessBodySchema),
+  async (c) => {
+    verifyInternalWorkerToken(c.req.header('x-internal-worker-token'));
+    const body = c.req.valid('json');
+    const result = await processResearchPermitRequest(body);
+    return c.json(ok(result));
+  },
+);

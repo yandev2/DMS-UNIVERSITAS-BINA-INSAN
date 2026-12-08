@@ -1,0 +1,20 @@
+# Enforce consistent LF line endings across Windows/macOS/Linux (Prettier & Docker compatibility)
+* text=auto eol=lf
+
+*.sh text eol=lf
+*.ps1 text eol=crlf
+*.bat text eol=crlf
+
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.webp binary
+*.gif binary
+*.ico binary
+*.pdf binary
+*.docx binary
+*.doc binary
+*.zip binary
+*.woff binary
+*.woff2 binary
+

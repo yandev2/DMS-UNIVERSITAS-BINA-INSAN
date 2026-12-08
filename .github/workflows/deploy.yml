@@ -1,0 +1,133 @@
+name: Deploy Production (Atomic Release)
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      action:
+        description: 'Operation to execute on production server'
+        required: true
+        default: 'deploy'
+        type: choice
+        options:
+          - deploy
+          - rollback
+      rollback_release:
+        description: 'Optional target release folder name (leave empty for immediate previous release)'
+        required: false
+        default: ''
+        type: string
+
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+jobs:
+  build-and-deploy:
+    name: Build on GitHub & Atomic Release Deploy
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    if: github.event_name == 'push' || inputs.action == 'deploy'
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Run pre-deploy quality gates
+        run: |
+          pnpm format:check
+          pnpm build
+          pnpm typecheck
+          pnpm lint
+          pnpm test
+        env:
+          VITE_API_BASE_URL: ${{ vars.VITE_API_BASE_URL || '' }}
+          VITE_APP_NAME: ${{ vars.VITE_APP_NAME || 'DMS UNIVBI' }}
+          VITE_APP_URL: ${{ vars.VITE_APP_URL || 'http://localhost:3000' }}
+
+      - name: Package lean production release tarball
+        id: pack
+        run: |
+          RELEASE_NAME="$(date -u +%Y%m%d_%H%M%S)_${GITHUB_SHA::7}"
+          echo "release_name=${RELEASE_NAME}" >> "$GITHUB_OUTPUT"
+          tar -czf /tmp/dms-release.tar.gz \
+            package.json \
+            pnpm-workspace.yaml \
+            pnpm-lock.yaml \
+            deploy \
+            packages/shared/package.json packages/shared/dist \
+            packages/env/package.json packages/env/dist \
+            packages/logger/package.json packages/logger/dist \
+            packages/storage/package.json packages/storage/dist \
+            packages/db/package.json packages/db/dist packages/db/migrations \
+            apps/api/package.json apps/api/dist \
+            apps/web/package.json apps/web/dist apps/web/server.mjs \
+            apps/worker/package.json apps/worker/dist
+
+      - name: Configure SSH key
+        run: |
+          mkdir -p ~/.ssh
+          chmod 700 ~/.ssh
+          printf '%s\n' "${{ secrets.VPS_SSH_KEY }}" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          ssh-keyscan -p "${{ secrets.VPS_PORT || '22' }}" -H "${{ secrets.VPS_HOST }}" >> ~/.ssh/known_hosts
+
+      - name: Upload release tarball & deploy script to VPS
+        run: |
+          REMOTE="${{ secrets.VPS_USER }}@${{ secrets.VPS_HOST }}"
+          SSH_PORT="${{ secrets.VPS_PORT || '22' }}"
+          scp -i ~/.ssh/deploy_key -P "${SSH_PORT}" \
+            /tmp/dms-release.tar.gz \
+            deploy/scripts/deploy-release.sh \
+            "${REMOTE}:/tmp/"
+
+      - name: Execute atomic release switch on VPS
+        run: |
+          REMOTE="${{ secrets.VPS_USER }}@${{ secrets.VPS_HOST }}"
+          SSH_PORT="${{ secrets.VPS_PORT || '22' }}"
+          DEPLOY_PATH="${{ vars.DEPLOY_PATH || '/var/www/dms-univbi' }}"
+          PROCESS_MANAGER="${{ vars.PROCESS_MANAGER || 'pm2' }}"
+          ssh -i ~/.ssh/deploy_key -p "${SSH_PORT}" "${REMOTE}" \
+            "DEPLOY_PATH='${DEPLOY_PATH}' RELEASE_NAME='${{ steps.pack.outputs.release_name }}' TARBALL_PATH='/tmp/dms-release.tar.gz' PROCESS_MANAGER='${PROCESS_MANAGER}' KEEP_RELEASES='5' bash /tmp/deploy-release.sh && rm -f /tmp/deploy-release.sh"
+
+  rollback-production:
+    name: Instant Atomic Rollback on VPS
+    runs-on: ubuntu-latest
+    timeout-minutes: 11
+    if: github.event_name == 'workflow_dispatch' && inputs.action == 'rollback'
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Configure SSH key
+        run: |
+          mkdir -p ~/.ssh
+          chmod 700 ~/.ssh
+          printf '%s\n' "${{ secrets.VPS_SSH_KEY }}" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          ssh-keyscan -p "${{ secrets.VPS_PORT || '22' }}" -H "${{ secrets.VPS_HOST }}" >> ~/.ssh/known_hosts
+
+      - name: Execute atomic rollback on VPS
+        run: |
+          REMOTE="${{ secrets.VPS_USER }}@${{ secrets.VPS_HOST }}"
+          SSH_PORT="${{ secrets.VPS_PORT || '22' }}"
+          DEPLOY_PATH="${{ vars.DEPLOY_PATH || '/var/www/dms-univbi' }}"
+          PROCESS_MANAGER="${{ vars.PROCESS_MANAGER || 'pm2' }}"
+          TARGET="${{ inputs.rollback_release }}"
+          scp -i ~/.ssh/deploy_key -P "${SSH_PORT}" deploy/scripts/rollback.sh "${REMOTE}:/tmp/rollback.sh"
+          ssh -i ~/.ssh/deploy_key -p "${SSH_PORT}" "${REMOTE}" \
+            "bash /tmp/rollback.sh '${DEPLOY_PATH}' '${TARGET}' '${PROCESS_MANAGER}' && rm -f /tmp/rollback.sh"
