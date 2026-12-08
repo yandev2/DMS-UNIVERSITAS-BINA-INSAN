@@ -867,17 +867,6 @@ export async function executeRestoreArchiveJob(
             throw psqlErr;
           }
         }
-
-        // Pulihkan kembali sesi aktif bagi user yang ada di snapshot DB hasil restore
-        if (activeSessionsSnapshot.length > 0) {
-          const restoredUserIds = new Set(
-            (await db.select({ id: users.id }).from(users)).map((u) => u.id),
-          );
-          const validSessions = activeSessionsSnapshot.filter((s) => restoredUserIds.has(s.userId));
-          if (validSessions.length > 0) {
-            await db.insert(sessions).values(validSessions).onConflictDoNothing();
-          }
-        }
       } catch (err) {
         const rawDetail = err instanceof Error ? err.message : 'Gagal menjalankan restore database';
         const detail = rawDetail.replace(/postgres(?:ql)?:\/\/[^\s"'`]+/gi, 'postgresql://***');
@@ -886,6 +875,24 @@ export async function executeRestoreArchiveJob(
         );
       }
     });
+
+    // Pulihkan kembali sesi aktif secara best-effort (non-fatal bila gagal; admin cukup login ulang)
+    if (activeSessionsSnapshot.length > 0) {
+      try {
+        const restoredUserIds = new Set(
+          (await db.select({ id: users.id }).from(users)).map((u) => u.id),
+        );
+        const validSessions = activeSessionsSnapshot.filter((s) => restoredUserIds.has(s.userId));
+        if (validSessions.length > 0) {
+          await db.insert(sessions).values(validSessions).onConflictDoNothing();
+        }
+      } catch (sessionErr) {
+        logger.warn(
+          { err: sessionErr },
+          'Sesi aktif tidak dapat dipulihkan otomatis pasca restore; pengguna perlu login ulang',
+        );
+      }
+    }
 
     // Pulihkan berkas fisik (storage/private & storage/public) bila arsip merupakan Full Backup
     await setBackupJobStatus({
