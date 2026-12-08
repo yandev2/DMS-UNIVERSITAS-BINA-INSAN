@@ -26,8 +26,8 @@ export async function enqueueSystemBackupJob(
   const queue = getSharedQueue(DEFAULT_QUEUE_NAME);
   if (!queue) return null;
 
-  // Idempotent per mode selama job sebelumnya masih active/waiting (mencegah double-click backup paralel)
-  const jobId = buildIdempotentJobId('system-backup', payload.mode);
+  // Unik per percobaan agar retry setelah gagal tidak terblokir job failed lama di BullMQ
+  const jobId = buildIdempotentJobId('system-backup', payload.mode, String(Date.now()));
   const job = await queue.add(SYSTEM_BACKUP_JOB, payload, {
     jobId,
     attempts: 1,
@@ -47,7 +47,7 @@ export async function enqueueSystemRestoreJob(
   const queue = getSharedQueue(DEFAULT_QUEUE_NAME);
   if (!queue) return null;
 
-  const jobId = buildIdempotentJobId('system-restore', payload.fileName);
+  const jobId = buildIdempotentJobId('system-restore', payload.fileName, String(Date.now()));
   const job = await queue.add(SYSTEM_RESTORE_JOB, payload, {
     jobId,
     attempts: 1,

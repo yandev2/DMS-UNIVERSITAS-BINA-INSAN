@@ -820,15 +820,33 @@ export async function executeRestoreArchiveJob(
     const activeSessionsSnapshot = await findActiveSessionsSnapshot();
 
     const sqlContent = sqlEntry.asText();
+    // Jika dump berasal dari pg_dump (memuat CREATE TABLE), bersihkan schema public dalam 1 transaksi atomik
+    // agar tidak gagal "cannot drop constraint ... because other objects depend on it".
+    const hasDdlSchema = /\bCREATE\s+TABLE\b/i.test(sqlContent);
+    const effectiveSql = hasDdlSchema
+      ? `DROP SCHEMA IF EXISTS public CASCADE;\nCREATE SCHEMA public;\n${sqlContent}`
+      : sqlContent;
+
+    const dbUrl = new URL(env.DATABASE_URL);
+    const pgEnv: NodeJS.ProcessEnv = {
+      // eslint-disable-next-line no-restricted-syntax -- mewarisi PATH OS untuk eksekusi binary psql tanpa mengekspos DATABASE_URL di argumen CLI
+      ...process.env,
+      PGHOST: dbUrl.hostname,
+      PGPORT: dbUrl.port || '5432',
+      PGUSER: decodeURIComponent(dbUrl.username),
+      PGPASSWORD: decodeURIComponent(dbUrl.password),
+      PGDATABASE: dbUrl.pathname.replace(/^\//, ''),
+    };
+
     await withTempWorkspace('dms-univbi-restore-', async (ws) => {
       try {
-        const sqlFilePath = await ws.writeFile('database.sql', sqlEntry.asNodeBuffer());
+        const sqlFilePath = await ws.writeFile('database.sql', Buffer.from(effectiveSql, 'utf8'));
         try {
-          await execFileAsync(
-            'psql',
-            ['-1', '-v', 'ON_ERROR_STOP=1', '-f', sqlFilePath, env.DATABASE_URL],
-            { timeout: 180_000, maxBuffer: 32 * 1024 * 1024 },
-          );
+          await execFileAsync('psql', ['-1', '-v', 'ON_ERROR_STOP=1', '-f', sqlFilePath], {
+            env: pgEnv,
+            timeout: 180_000,
+            maxBuffer: 32 * 1024 * 1024,
+          });
         } catch (psqlErr) {
           const code = (psqlErr as NodeJS.ErrnoException)?.code;
           const msg = psqlErr instanceof Error ? psqlErr.message : '';
@@ -837,7 +855,7 @@ export async function executeRestoreArchiveJob(
             const client = await pool.connect();
             try {
               await client.query('BEGIN');
-              await client.query(sqlContent);
+              await client.query(effectiveSql);
               await client.query('COMMIT');
             } catch (pgErr) {
               await client.query('ROLLBACK').catch(() => {});
@@ -861,7 +879,8 @@ export async function executeRestoreArchiveJob(
           }
         }
       } catch (err) {
-        const detail = err instanceof Error ? err.message : 'Gagal menjalankan restore database';
+        const rawDetail = err instanceof Error ? err.message : 'Gagal menjalankan restore database';
+        const detail = rawDetail.replace(/postgres(?:ql)?:\/\/[^\s"'`]+/gi, 'postgresql://***');
         throw new BadRequestError(
           `Restore atomik gagal dan seluruh perubahan di-rollback: ${detail}`,
         );
