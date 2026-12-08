@@ -412,8 +412,7 @@ async function generateDatabaseDumpSql(): Promise<{
         '--no-privileges',
         '--clean',
         '--if-exists',
-        '--exclude-table=sessions',
-        '--exclude-table=__drizzle_migrations',
+        '--exclude-table-data=sessions',
         env.DATABASE_URL,
       ],
       { maxBuffer: 64 * 1024 * 1024, timeout: 120_000 },
@@ -875,6 +874,24 @@ export async function executeRestoreArchiveJob(
         );
       }
     });
+
+    // Pastikan tabel sessions selalu ada (pengaman untuk arsip backup lama sebelum --exclude-table-data=sessions)
+    await pool
+      .query(
+        `CREATE TABLE IF NOT EXISTS "sessions" (
+          "id" text PRIMARY KEY NOT NULL,
+          "user_id" integer NOT NULL REFERENCES "public"."users"("id") ON DELETE cascade,
+          "token" text NOT NULL UNIQUE,
+          "expires_at" timestamp with time zone NOT NULL,
+          "ip_address" varchar(45),
+          "user_agent" text,
+          "created_at" timestamp with time zone DEFAULT now() NOT NULL,
+          "updated_at" timestamp with time zone DEFAULT now() NOT NULL
+        );`,
+      )
+      .catch((err) => {
+        logger.warn({ err }, 'Gagal memastikan tabel sessions pasca restore');
+      });
 
     // Pulihkan kembali sesi aktif secara best-effort (non-fatal bila gagal; admin cukup login ulang)
     if (activeSessionsSnapshot.length > 0) {
