@@ -30,6 +30,30 @@ jobs:
     timeout-minutes: 20
     if: github.event_name == 'push' || inputs.action == 'deploy'
 
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: dms_user
+          POSTGRES_PASSWORD: dms_secret_dev
+          POSTGRES_DB: dms_univbi
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -52,8 +76,11 @@ jobs:
           pnpm build
           pnpm typecheck
           pnpm lint
+          node packages/db/dist/migrate.js
           pnpm test
         env:
+          DATABASE_URL: postgresql://dms_user:dms_secret_dev@127.0.0.1:5432/dms_univbi
+          REDIS_URL: redis://127.0.0.1:6379
           VITE_API_BASE_URL: ${{ vars.VITE_API_BASE_URL || '' }}
           VITE_APP_NAME: ${{ vars.VITE_APP_NAME || 'DMS UNIVBI' }}
           VITE_APP_URL: ${{ vars.VITE_APP_URL || 'http://localhost:3000' }}

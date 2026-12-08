@@ -18,10 +18,11 @@ build/
 
 # Storage & Runtime Data
 doc/
-storage/
-uploads/
-backups/
-tmp/
+/storage/
+/apps/api/storage/
+/uploads/
+/backups/
+/tmp/
 *.log
 playwright-report/
 test-results/

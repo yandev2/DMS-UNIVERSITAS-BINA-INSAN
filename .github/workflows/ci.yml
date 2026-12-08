@@ -16,6 +16,30 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
 
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: dms_user
+          POSTGRES_PASSWORD: dms_secret_dev
+          POSTGRES_DB: dms_univbi
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -44,5 +68,10 @@ jobs:
       - name: Lint all workspaces
         run: pnpm turbo lint
 
-      - name: Run unit & contract tests
-        run: pnpm turbo test
+      - name: Apply DB migrations & run unit/integration tests
+        run: |
+          node packages/db/dist/migrate.js
+          pnpm turbo test
+        env:
+          DATABASE_URL: postgresql://dms_user:dms_secret_dev@127.0.0.1:5432/dms_univbi
+          REDIS_URL: redis://127.0.0.1:6379
