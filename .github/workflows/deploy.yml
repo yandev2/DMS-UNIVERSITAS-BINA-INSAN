@@ -28,6 +28,7 @@ jobs:
     name: Build on GitHub & Atomic Release Deploy
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    environment: development
     if: github.event_name == 'push' || inputs.action == 'deploy'
 
     services:
