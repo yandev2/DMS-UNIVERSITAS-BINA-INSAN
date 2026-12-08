@@ -31,6 +31,7 @@
   "dependencies": {
     "@dms/env": "workspace:*",
     "@dms/shared": "workspace:*",
+    "better-auth": "catalog:",
     "dotenv": "catalog:",
     "drizzle-orm": "catalog:",
     "pg": "^8.23.1"
@@ -38,7 +39,6 @@
   "devDependencies": {
     "@types/node": "catalog:",
     "@types/pg": "^8.23.1",
-    "better-auth": "catalog:",
     "drizzle-kit": "^0.31.11",
     "tsx": "catalog:",
     "typescript": "catalog:",
