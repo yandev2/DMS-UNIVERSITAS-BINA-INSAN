@@ -122,12 +122,16 @@ ln -sfn "${SHARED_DIR}/storage" "${RELEASE_DIR}/storage"
 mkdir -p "${RELEASE_DIR}/apps/api"
 ln -sfn "${SHARED_DIR}/storage" "${RELEASE_DIR}/apps/api/storage"
 
-# 4. Install production dependencies if not pre-bundled in tarball
+# 4. Install production dependencies if not pre-bundled in tarball (mode hemat RAM untuk VPS 1-2 GB)
 if [[ ! -d "${RELEASE_DIR}/node_modules" ]]; then
-  log "Installing production dependencies via pnpm --prod --frozen-lockfile..."
+  log "Installing production dependencies via pnpm --prod --frozen-lockfile (low-memory mode)..."
   (
     cd "${RELEASE_DIR}"
-    pnpm install --prod --frozen-lockfile
+    NODE_OPTIONS="${NODE_OPTIONS:---max-old-space-size=512}" \
+      pnpm install --prod --frozen-lockfile \
+        --child-concurrency=1 \
+        --network-concurrency=4 \
+        --workspace-concurrency=1
   )
 fi
 
