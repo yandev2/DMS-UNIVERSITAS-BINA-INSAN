@@ -11,6 +11,7 @@ import {
   resolveApiMediaUrl,
   usePublicLandingQuery,
 } from '@/features/posts/api';
+import { buildNoIndexRobotsMeta } from '@/lib/seo';
 import { THEME_INIT_SCRIPT } from '@/lib/theme';
 import appCss from '@/styles/app.css?url';
 
@@ -20,17 +21,27 @@ export interface RouterAppContext {
 
 export const Route = createRootRouteWithContext<RouterAppContext>()({
   loader: async ({ context }) => {
-    await context.queryClient.ensureQueryData(publicLandingQueryOptions()).catch(() => undefined);
+    const landing = await context.queryClient
+      .ensureQueryData(publicLandingQueryOptions())
+      .catch(() => undefined);
+    return { landing };
   },
-  head: () => ({
-    meta: [
-      { charSet: 'utf-8' },
-      { name: 'viewport', content: 'width=device-width, initial-scale=1' },
-      { name: 'color-scheme', content: 'light dark' },
-      { title: 'DMS UNIVBI — e-Arsip, Persuratan & Bank Data Borang' },
-    ],
-    links: [{ rel: 'stylesheet', href: appCss }],
-  }),
+  head: ({ loaderData }) => {
+    const faviconUrl = resolveApiMediaUrl(loaderData?.landing?.settings?.faviconUrl);
+    return {
+      meta: [
+        { charSet: 'utf-8' },
+        { name: 'viewport', content: 'width=device-width, initial-scale=1' },
+        { name: 'color-scheme', content: 'light dark' },
+        { title: 'DMS UNIVBI — e-Arsip, Persuratan & Bank Data Borang' },
+        ...buildNoIndexRobotsMeta(),
+      ],
+      links: [
+        { rel: 'stylesheet', href: appCss },
+        ...(faviconUrl ? [{ rel: 'icon', href: faviconUrl }] : []),
+      ],
+    };
+  },
   errorComponent: RouteErrorFallback,
   pendingComponent: RoutePendingFallback,
   notFoundComponent: RouteNotFoundFallback,

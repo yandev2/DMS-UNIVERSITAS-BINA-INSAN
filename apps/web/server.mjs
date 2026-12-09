@@ -17,6 +17,162 @@ const clientRoot = path.resolve(__dirname, 'dist/client');
 const host = process.env['HOST'] || '0.0.0.0';
 const port = Number(process.env['PORT'] || process.env['WEB_PORT'] || 3000);
 
+function escapeXml(value) {
+  return String(value)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&apos;');
+}
+
+function resolvePublicOrigin(req) {
+  const configured = (process.env['APP_URL'] || process.env['VITE_APP_URL'] || '').trim();
+  if (configured) {
+    return configured.replace(/\/+$/, '');
+  }
+  const forwardedProto = String(req.headers['x-forwarded-proto'] || '')
+    .split(',')[0]
+    ?.trim();
+  const proto = forwardedProto === 'https' ? 'https' : 'http';
+  const forwardedHost = String(req.headers['x-forwarded-host'] || '')
+    .split(',')[0]
+    ?.trim();
+  const hostHeader = forwardedHost || String(req.headers['host'] || `127.0.0.1:${port}`);
+  return `${proto}://${hostHeader}`.replace(/\/+$/, '');
+}
+
+function resolveApiInternalUrl() {
+  const internalUrl = (process.env['API_INTERNAL_URL'] || '').trim();
+  if (internalUrl) {
+    return internalUrl.replace(/\/+$/, '');
+  }
+  const apiPort = (process.env['API_PORT'] || '').trim() || '4000';
+  return `http://127.0.0.1:${apiPort}`;
+}
+
+function isSeoIndexablePath(pathname) {
+  if (pathname === '/' || pathname === '/berita') {
+    return true;
+  }
+  return pathname.startsWith('/berita/') && pathname.length > '/berita/'.length;
+}
+
+function isSensitiveNoStorePath(pathname) {
+  return (
+    pathname === '/admin' ||
+    pathname.startsWith('/admin/') ||
+    pathname === '/login' ||
+    pathname.startsWith('/izin-penelitian/status') ||
+    pathname.startsWith('/verify/') ||
+    pathname.startsWith('/bukti-borang/')
+  );
+}
+
+function applyWebSecurityAndRobotHeaders(pathname, outHeaders, statusCode) {
+  outHeaders['x-content-type-options'] = outHeaders['x-content-type-options'] || 'nosniff';
+  outHeaders['x-frame-options'] = outHeaders['x-frame-options'] || 'SAMEORIGIN';
+  outHeaders['referrer-policy'] =
+    outHeaders['referrer-policy'] || 'strict-origin-when-cross-origin';
+  outHeaders['cross-origin-resource-policy'] =
+    outHeaders['cross-origin-resource-policy'] || 'same-origin';
+  outHeaders['permissions-policy'] =
+    outHeaders['permissions-policy'] || 'camera=(), geolocation=(), microphone=()';
+
+  if (!isSeoIndexablePath(pathname) || statusCode >= 400) {
+    outHeaders['x-robots-tag'] = 'noindex, nofollow';
+  }
+  if (isSensitiveNoStorePath(pathname)) {
+    outHeaders['cache-control'] = 'private, no-store, max-age=0';
+  }
+}
+
+function sendRobotsTxt(req, res) {
+  const origin = resolvePublicOrigin(req);
+  const body = [
+    'User-agent: *',
+    'Allow: /',
+    'Allow: /berita',
+    'Allow: /api/v1/public/media/',
+    'Disallow: /admin',
+    'Disallow: /login',
+    'Disallow: /izin-penelitian',
+    'Disallow: /verify',
+    'Disallow: /bukti-borang',
+    'Disallow: /api/',
+    '',
+    `Sitemap: ${origin}/sitemap.xml`,
+    '',
+  ].join('\n');
+
+  res.writeHead(200, {
+    'content-type': 'text/plain; charset=utf-8',
+    'cache-control': 'public, max-age=3600',
+    'x-content-type-options': 'nosniff',
+  });
+  res.end(body);
+}
+
+async function sendSitemapXml(req, res) {
+  const origin = resolvePublicOrigin(req);
+  let items = [];
+  let fetched = false;
+
+  try {
+    const response = await globalThis.fetch(
+      `${resolveApiInternalUrl()}/api/v1/public/posts/sitemap`,
+      {
+        headers: { accept: 'application/json' },
+        signal: globalThis.AbortSignal.timeout(3000),
+      },
+    );
+    if (response.ok) {
+      const json = await response.json();
+      if (json && Array.isArray(json.data)) {
+        items = json.data;
+        fetched = true;
+      }
+    }
+  } catch {
+    // Fallback ke URL statis inti (/ dan /berita) saat API sementara belum merespons
+  }
+
+  const urls = [
+    { loc: `${origin}/`, changefreq: 'daily', priority: '1.0', lastmod: null },
+    { loc: `${origin}/berita`, changefreq: 'daily', priority: '0.9', lastmod: null },
+    ...items
+      .filter((item) => item && typeof item.slug === 'string' && item.slug.trim().length > 0)
+      .map((item) => ({
+        loc: `${origin}/berita/${encodeURIComponent(item.slug.trim())}`,
+        changefreq: 'weekly',
+        priority: '0.8',
+        lastmod: typeof item.lastModified === 'string' ? item.lastModified : null,
+      })),
+  ];
+
+  const xmlEntries = urls
+    .map((entry) => {
+      const lastmodTag = entry.lastmod ? `<lastmod>${escapeXml(entry.lastmod)}</lastmod>` : '';
+      return `  <url><loc>${escapeXml(entry.loc)}</loc>${lastmodTag}<changefreq>${entry.changefreq}</changefreq><priority>${entry.priority}</priority></url>`;
+    })
+    .join('\n');
+
+  const xml = [
+    '<?xml version="1.0" encoding="UTF-8"?>',
+    '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">',
+    xmlEntries,
+    '</urlset>',
+    '',
+  ].join('\n');
+
+  res.writeHead(200, {
+    'content-type': 'application/xml; charset=utf-8',
+    'cache-control': fetched ? 'public, max-age=900' : 'public, max-age=120',
+    'x-content-type-options': 'nosniff',
+  });
+  res.end(xml);
+}
+
 const MIME_TYPES = new Map([
   ['.html', 'text/html; charset=utf-8'],
   ['.js', 'text/javascript; charset=utf-8'],
@@ -90,6 +246,16 @@ const server = http.createServer(async (req, res) => {
     const rawUrl = req.url || '/';
     const pathname = rawUrl.split('?')[0] || '/';
 
+    if (pathname === '/robots.txt' && (req.method === 'GET' || req.method === 'HEAD')) {
+      sendRobotsTxt(req, res);
+      return;
+    }
+
+    if (pathname === '/sitemap.xml' && (req.method === 'GET' || req.method === 'HEAD')) {
+      await sendSitemapXml(req, res);
+      return;
+    }
+
     if (pathname === '/health/live' || pathname === '/healthz') {
       res.writeHead(200, {
         'content-type': 'application/json; charset=utf-8',
@@ -152,6 +318,8 @@ const server = http.createServer(async (req, res) => {
     if (setCookies.length > 0) {
       outHeaders['set-cookie'] = setCookies;
     }
+
+    applyWebSecurityAndRobotHeaders(pathname, outHeaders, webResponse.status);
 
     res.writeHead(webResponse.status, outHeaders);
 

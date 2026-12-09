@@ -8,11 +8,14 @@ import {
   type ResearchPermitStatus,
 } from '@dms/shared';
 import {
+  Check,
   CheckCircle2,
+  Copy,
   Download,
   ExternalLink,
   Eye,
   FileText,
+  QrCode,
   Send,
   Trash2,
   XCircle,
@@ -35,7 +38,9 @@ import { Label } from '@/components/ui/label';
 import { Select } from '@/components/ui/select';
 import { useCurrentUserQuery } from '@/features/auth/api';
 import { hasAnyClientPermission } from '@/lib/rbac';
+import { buildCanonicalUrl } from '@/lib/seo';
 import {
+  getStudentPortalQrUrl,
   getUnitTemplateDownloadUrl,
   useAdminPermitsQuery,
   useBulkIssuePermitsMutation,
@@ -43,6 +48,7 @@ import {
   useDeleteUnitTemplateMutation,
   useIssueSinglePermitMutation,
   useRejectPermitMutation,
+  useStudentPortalQrQuery,
   useUnitTemplatesQuery,
   useUploadUnitTemplateMutation,
 } from '../api';
@@ -86,6 +92,8 @@ export function AdminPermitsPage({ initialSearch }: { initialSearch?: PermitsIni
   const [rejectTarget, setRejectTarget] = useState<{ id: number; code: string } | null>(null);
   const [rejectReason, setRejectReason] = useState('');
   const [deleteTarget, setDeleteTarget] = useState<{ id: number; code: string } | null>(null);
+  const [portalQrOpen, setPortalQrOpen] = useState(false);
+  const [copiedPortalUrl, setCopiedPortalUrl] = useState(false);
   const [previewTemplate, setPreviewTemplate] = useState<{
     id: number;
     code: string;
@@ -105,6 +113,7 @@ export function AdminPermitsPage({ initialSearch }: { initialSearch?: PermitsIni
     unitId: unitFilter ? Number(unitFilter) : undefined,
   });
   const templatesQuery = useUnitTemplatesQuery();
+  const portalQrQuery = useStudentPortalQrQuery(portalQrOpen);
 
   const issueSingle = useIssueSinglePermitMutation();
   const bulkIssue = useBulkIssuePermitsMutation();
@@ -501,14 +510,18 @@ export function AdminPermitsPage({ initialSearch }: { initialSearch?: PermitsIni
         description="Kelola antrean pengajuan izin penelitian publik (penerbitan tunggal & massal bersegmen {FAK}/{PRODI}) serta template .docx per Prodi/Fakultas."
         actions={
           <div className="flex items-center gap-2">
-            <Link
-              to="/izin-penelitian"
-              target="_blank"
-              className="inline-flex h-8 items-center gap-1.5 rounded-md border border-border bg-card px-3 text-xs font-medium hover:bg-accent"
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => {
+                setCopiedPortalUrl(false);
+                setPortalQrOpen(true);
+              }}
             >
-              <ExternalLink className="h-3.5 w-3.5" />
+              <QrCode className="h-3.5 w-3.5" />
               <span>Buka Portal Mahasiswa</span>
-            </Link>
+            </Button>
           </div>
         }
       />
@@ -801,6 +814,122 @@ export function AdminPermitsPage({ initialSearch }: { initialSearch?: PermitsIni
           </div>
         </div>
       )}
+
+      <FormDialog
+        open={portalQrOpen}
+        onOpenChange={(open) => {
+          setPortalQrOpen(open);
+          if (!open) setCopiedPortalUrl(false);
+        }}
+        title="QR Code Portal Izin Penelitian Mahasiswa"
+        description="Bagikan QR Code atau tautan di bawah ini kepada mahasiswa untuk mengakses formulir pengajuan izin penelitian."
+        widthClassName="max-w-md"
+      >
+        {(() => {
+          const studentPortalUrl =
+            portalQrQuery.data?.portalUrl ??
+            buildCanonicalUrl('/izin-penelitian') ??
+            '/izin-penelitian';
+          const qrSrc = portalQrQuery.data?.dataUrl;
+          const qrDownloadHref = qrSrc ?? getStudentPortalQrUrl(true);
+
+          return (
+            <div className="space-y-4">
+              <div className="flex flex-col items-center justify-center rounded-xl border border-border bg-muted/30 p-5">
+                {portalQrQuery.isPending ? (
+                  <div className="flex h-60 w-60 items-center justify-center rounded-xl border border-border bg-white text-xs text-muted-foreground">
+                    Menyiapkan QR Code...
+                  </div>
+                ) : portalQrQuery.isError || !qrSrc ? (
+                  <div className="flex h-60 w-60 flex-col items-center justify-center gap-2 rounded-xl border border-destructive/40 bg-destructive/5 p-4 text-center text-xs text-destructive">
+                    <span>
+                      {portalQrQuery.error instanceof Error
+                        ? portalQrQuery.error.message
+                        : 'Gagal memuat QR Code.'}
+                    </span>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      onClick={() => void portalQrQuery.refetch()}
+                    >
+                      Coba Lagi
+                    </Button>
+                  </div>
+                ) : (
+                  <div className="rounded-xl border border-border bg-white p-3 shadow-xs">
+                    <img
+                      src={qrSrc}
+                      alt="QR Code Portal Izin Penelitian Mahasiswa"
+                      className="h-56 w-56 object-contain"
+                    />
+                  </div>
+                )}
+                <p className="mt-2.5 text-center text-[11px] text-muted-foreground">
+                  Pindai menggunakan kamera ponsel untuk membuka formulir pengajuan.
+                </p>
+              </div>
+
+              <div className="space-y-1.5">
+                <Label htmlFor="student-portal-url">URL Portal Izin Penelitian Mahasiswa</Label>
+                <div className="flex items-center gap-2">
+                  <Input
+                    id="student-portal-url"
+                    readOnly
+                    value={studentPortalUrl}
+                    onFocus={(e) => e.currentTarget.select()}
+                    className="font-mono text-xs"
+                  />
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    className="shrink-0"
+                    onClick={() => {
+                      void navigator.clipboard.writeText(studentPortalUrl).then(() => {
+                        setCopiedPortalUrl(true);
+                        window.setTimeout(() => setCopiedPortalUrl(false), 2000);
+                      });
+                    }}
+                  >
+                    {copiedPortalUrl ? (
+                      <>
+                        <Check className="h-3.5 w-3.5 text-success-fg" />
+                        <span>Tersalin</span>
+                      </>
+                    ) : (
+                      <>
+                        <Copy className="h-3.5 w-3.5" />
+                        <span>Salin</span>
+                      </>
+                    )}
+                  </Button>
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center justify-end gap-2 pt-1">
+                <a
+                  href={studentPortalUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex h-9 items-center gap-1.5 rounded-md border border-border bg-card px-3.5 text-xs font-medium text-foreground transition-colors hover:bg-accent"
+                >
+                  <ExternalLink className="h-3.5 w-3.5" />
+                  <span>Buka Tautan</span>
+                </a>
+                <a
+                  href={qrDownloadHref}
+                  download="qr-portal-izin-penelitian.png"
+                  className="inline-flex h-9 items-center gap-1.5 rounded-md bg-primary px-3.5 text-xs font-semibold text-primary-foreground shadow-xs transition-colors hover:bg-primary/90"
+                >
+                  <Download className="h-3.5 w-3.5" />
+                  <span>Unduh QR (PNG)</span>
+                </a>
+              </div>
+            </div>
+          );
+        })()}
+      </FormDialog>
 
       <FormDialog
         open={previewTemplate !== null}

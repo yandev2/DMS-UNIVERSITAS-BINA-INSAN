@@ -423,6 +423,13 @@ export function usePublicPostsQuery(params: {
   return useQuery(publicPostsQueryOptions(params));
 }
 
+export class PublicPostNotFoundError extends Error {
+  constructor(message = 'Berita tidak ditemukan') {
+    super(message);
+    this.name = 'PublicPostNotFoundError';
+  }
+}
+
 export function publicPostDetailQueryOptions(slug: string) {
   return queryOptions({
     queryKey: postCmsQueryKeys.publicPostDetail(slug),
@@ -430,7 +437,13 @@ export function publicPostDetailQueryOptions(slug: string) {
     staleTime: 60_000,
     queryFn: async () => {
       const res = await apiClient.api.v1.public.posts[':slug'].$get({ param: { slug } });
-      if (!res.ok) throw new Error(await readError(res, 'Berita tidak ditemukan'));
+      if (!res.ok) {
+        const message = await readError(res, 'Berita tidak ditemukan');
+        if (res.status === 404) {
+          throw new PublicPostNotFoundError(message);
+        }
+        throw new Error(message);
+      }
       const body = await res.json();
       return body.data;
     },

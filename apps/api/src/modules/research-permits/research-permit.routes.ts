@@ -1,5 +1,6 @@
 import { Hono } from 'hono';
 import { zValidator } from '@hono/zod-validator';
+import QRCode from 'qrcode';
 import { z } from 'zod';
 import {
   bulkIssueResearchPermitSchema,
@@ -18,6 +19,7 @@ import {
   requirePermission,
   type AppVariables,
 } from '../../core/auth/middleware.js';
+import { env } from '../../core/env.js';
 import { BadRequestError } from '../../core/errors/app-error.js';
 import { ok } from '../../core/http/response.js';
 import { verifyInternalWorkerToken } from '../../core/security/crypto-keys.js';
@@ -71,6 +73,45 @@ export const publicResearchPermitRoutes = new Hono()
 
 export const adminResearchPermitRoutes = new Hono<{ Variables: AppVariables }>()
   .use('*', requireAuth)
+  .get('/portal-qr', requirePermission(...RESEARCH_PERMIT_VIEW_PERMISSIONS), async (c) => {
+    const portalUrl = `${env.WEB_PUBLIC_URL.replace(/\/+$/, '')}/izin-penelitian`;
+    const isDownload = c.req.query('download') === '1';
+    const qrOptions = {
+      type: 'png' as const,
+      width: 600,
+      margin: 2,
+      errorCorrectionLevel: 'H' as const,
+      color: {
+        dark: '#0f172a',
+        light: '#ffffff',
+      },
+    };
+
+    if (isDownload) {
+      const pngBuffer = await QRCode.toBuffer(portalUrl, qrOptions);
+      return new Response(new Uint8Array(pngBuffer), {
+        headers: {
+          'Content-Type': 'image/png',
+          'Content-Disposition': 'attachment; filename="qr-portal-izin-penelitian.png"',
+          'Cross-Origin-Resource-Policy': 'cross-origin',
+          'X-Content-Type-Options': 'nosniff',
+          'Cache-Control': 'private, max-age=300',
+        },
+      });
+    }
+
+    const dataUrl = await QRCode.toDataURL(portalUrl, {
+      type: 'image/png',
+      width: 600,
+      margin: 2,
+      errorCorrectionLevel: 'H',
+      color: {
+        dark: '#0f172a',
+        light: '#ffffff',
+      },
+    });
+    return c.json(ok({ portalUrl, dataUrl }));
+  })
   .get(
     '/',
     requirePermission(...RESEARCH_PERMIT_VIEW_PERMISSIONS),

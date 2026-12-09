@@ -1,30 +1,17 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
+import {
+  ALLOWED_ALIGN_CLASSES,
+  ALLOWED_RICH_TEXT_ELEMENTS,
+  looksLikeRichHtml,
+  sanitizeRichTextHtml,
+} from '@/lib/html-sanitizer';
 import { cn } from '@/lib/utils';
 
-const ALLOWED_ELEMENTS = [
-  'p',
-  'br',
-  'h2',
-  'h3',
-  'strong',
-  'b',
-  'em',
-  'i',
-  'u',
-  's',
-  'ul',
-  'ol',
-  'li',
-  'blockquote',
-  'hr',
-  'a',
-  'code',
-  'pre',
-] as const;
+const ALLOWED_ELEMENTS = Array.from(ALLOWED_RICH_TEXT_ELEMENTS);
 
 const ALLOWED_ATTRIBUTES = ['href', 'target', 'rel', 'class'] as const;
 
-const SAFE_ALIGN_CLASSES = new Set(['text-left', 'text-center', 'text-right', 'text-justify']);
+const SAFE_ALIGN_CLASSES = ALLOWED_ALIGN_CLASSES;
 
 type DomPurifyLike = {
   sanitize: (dirty: string, cfg?: Record<string, unknown>) => string;
@@ -37,10 +24,6 @@ function loadDOMPurify(): Promise<DomPurifyLike> {
     (mod) => (mod.default ?? mod) as unknown as DomPurifyLike,
   );
   return domPurifyPromise;
-}
-
-function isHtmlMarkup(raw: string): boolean {
-  return /<\/?(p|h[1-6]|ul|ol|li|strong|em|u|s|blockquote|br|hr|a|code|pre)\b/i.test(raw);
 }
 
 function hardenRenderedNodes(root: HTMLElement): void {
@@ -79,7 +62,11 @@ export interface RichTextContentProps {
  */
 export function RichTextContent({ content, article = true, className }: RichTextContentProps) {
   const containerRef = useRef<HTMLDivElement>(null);
-  const looksLikeHtml = isHtmlMarkup(content);
+  const looksLikeHtml = looksLikeRichHtml(content);
+  const ssrSafeHtml = useMemo(
+    () => (looksLikeHtml ? sanitizeRichTextHtml(content) : ''),
+    [content, looksLikeHtml],
+  );
 
   useEffect(() => {
     if (!looksLikeHtml) return;
@@ -144,6 +131,7 @@ export function RichTextContent({ content, article = true, className }: RichText
     <div
       ref={containerRef}
       className={cn('dms-richtext', article && 'dms-richtext-article', className)}
+      dangerouslySetInnerHTML={{ __html: ssrSafeHtml }}
     />
   );
 }

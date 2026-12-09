@@ -4,15 +4,15 @@ import type { ColumnDef } from '@tanstack/react-table';
 import {
   ArrowRight,
   Award,
+  Building2,
   ExternalLink,
-  FileCheck2,
   FileText,
   Newspaper,
-  Search,
   ShieldCheck,
 } from 'lucide-react';
 import { PublicShell } from '@/components/shared/public-shell';
 import { ServerDataTable, type DmsTableFeatures } from '@/components/shared/server-data-table';
+import { ShineStatCard } from '@/components/shared/shine-stat-card';
 import { StatusBadge } from '@/components/shared/status-badge';
 import { TableFilterBar } from '@/components/shared/table-filter-bar';
 import { TableRowActions } from '@/components/shared/table-row-actions';
@@ -20,6 +20,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Label } from '@/components/ui/label';
 import { Select } from '@/components/ui/select';
+import { ShineBorder } from '@/components/ui/shine-border';
 import { resolveApiMediaUrl, usePublicDocumentsSearchQuery, usePublicLandingQuery } from '../api';
 
 function formatAccreditationDateId(isoDate: string | null | undefined): string {
@@ -32,6 +33,8 @@ function formatAccreditationDateId(isoDate: string | null | undefined): string {
     year: 'numeric',
   }).format(parsed);
 }
+
+const PUBLIC_DOCS_PER_PAGE = 5;
 
 export function PublicLandingPage() {
   const landingQuery = usePublicLandingQuery();
@@ -57,7 +60,7 @@ export function PublicLandingPage() {
   const settings = landingQuery.data?.settings;
   const docsQuery = usePublicDocumentsSearchQuery({
     page: docPage,
-    limit: settings?.docsPerPage ?? 10,
+    limit: PUBLIC_DOCS_PER_PAGE,
     q: debouncedDocSearch || undefined,
     unitId: docUnitId ? Number(docUnitId) : undefined,
     categoryId: docCatId ? Number(docCatId) : undefined,
@@ -149,15 +152,28 @@ export function PublicLandingPage() {
         {/* Hero Section CMS */}
         <section className="relative overflow-hidden border-b border-border bg-card">
           {bannerUrl ? (
-            <img
-              src={bannerUrl}
-              alt="Banner Beranda"
-              className="pointer-events-none absolute inset-0 h-full w-full object-cover opacity-15"
-            />
+            <>
+              <img
+                src={bannerUrl}
+                alt="Banner Beranda"
+                fetchPriority="high"
+                decoding="async"
+                className="pointer-events-none absolute inset-0 h-full w-full object-cover object-center opacity-95 sm:object-right"
+              />
+              {/* Gradasi kiri kuat untuk keterbacaan teks, memudar ke kanan agar banner tampak jelas */}
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-0 bg-gradient-to-r from-card via-card/85 via-45% to-card/10 dark:from-card dark:via-card/85 dark:to-card/15"
+              />
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-x-0 bottom-0 h-28 bg-gradient-to-t from-card/90 via-card/40 to-transparent"
+              />
+            </>
           ) : null}
           <div className="relative mx-auto max-w-6xl px-4 py-14 sm:py-20">
-            <div className="max-w-3xl space-y-4">
-              <span className="inline-flex items-center gap-1.5 rounded-full border border-primary/30 bg-primary/10 px-3 py-1 text-xs font-semibold text-primary">
+            <div className="max-w-2xl space-y-4">
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-primary/30 bg-primary/10 px-3 py-1 text-xs font-semibold text-primary backdrop-blur-sm transition-all duration-300 ease-out hover:border-primary/50 hover:bg-primary/15 motion-reduce:transition-none">
                 <ShieldCheck className="h-3.5 w-3.5" />
                 {settings?.heroBadge ?? 'Pusat Publikasi & Arsip Resmi Kampus'}
               </span>
@@ -167,57 +183,118 @@ export function PublicLandingPage() {
               <p className="text-base text-muted-foreground">
                 {settings?.heroSubtitle ??
                   settings?.systemTagline ??
-                  'Pangkalan data naskah dinas sah berverifikasi QR, layanan izin penelitian mahasiswa, bank data borang akreditasi, dan warta resmi Universitas Bina Insan.'}
+                  'Pangkalan data naskah dinas sah berverifikasi QR, bank data borang akreditasi, dan warta resmi Universitas Bina Insan.'}
               </p>
 
-              <div className="flex flex-wrap gap-3 pt-2">
-                <a href={settings?.heroCtaPrimaryUrl ?? '#dokumen-publik'}>
-                  <Button>
+              <div className="flex flex-wrap items-center gap-3.5 pt-2">
+                {/* Tombol Utama bergaya @shadcnuikit/shineborder15 */}
+                <a
+                  href={settings?.heroCtaPrimaryUrl ?? '#dokumen-publik'}
+                  className="group relative isolate inline-flex rounded-xl transition-transform duration-300 ease-out hover:-translate-y-0.5 active:translate-y-0 active:scale-[0.98] motion-reduce:transition-none motion-reduce:transform-none"
+                >
+                  <ShineBorder
+                    variant="aurora"
+                    borderWidth={2}
+                    duration={3}
+                    glow
+                    color={[
+                      'var(--color-violet-500)',
+                      'var(--color-sky-400)',
+                      'var(--color-emerald-400)',
+                    ]}
+                  />
+                  <Button
+                    size="lg"
+                    className="relative rounded-xl px-6 font-semibold shadow-sm transition-all duration-300 ease-out hover:shadow-lg hover:shadow-primary/25 motion-reduce:transition-none"
+                  >
                     <span>{settings?.heroCtaPrimaryLabel ?? 'Jelajahi Dokumen Publik'}</span>
-                    <ArrowRight className="h-4 w-4" />
+                    <ArrowRight className="h-4 w-4 transition-transform duration-300 ease-out group-hover:translate-x-1 motion-reduce:transition-none" />
                   </Button>
                 </a>
-                <a href={settings?.heroCtaSecondaryUrl ?? '/berita'}>
-                  <Button variant="outline">
-                    <Newspaper className="h-4 w-4" />
-                    <span>{settings?.heroCtaSecondaryLabel ?? 'Warta & Kegiatan Kampus'}</span>
-                  </Button>
-                </a>
-                <Link to="/izin-penelitian">
-                  <Button variant="ghost">
-                    <FileCheck2 className="h-4 w-4" />
-                    <span>Ajukan Izin Penelitian</span>
-                  </Button>
-                </Link>
-                <Link to="/izin-penelitian/status">
-                  <Button variant="ghost">
-                    <Search className="h-4 w-4" />
-                    <span>Lacak Izin Penelitian</span>
+
+                <Link
+                  to="/berita"
+                  className="group inline-flex transition-transform duration-300 ease-out hover:-translate-y-0.5 active:translate-y-0 active:scale-[0.98] motion-reduce:transition-none motion-reduce:transform-none"
+                >
+                  <Button
+                    size="lg"
+                    variant="outline"
+                    className="rounded-xl border-border/80 bg-card/85 px-5 font-semibold backdrop-blur-md transition-all duration-300 ease-out hover:border-primary/50 hover:bg-card hover:text-primary hover:shadow-md motion-reduce:transition-none"
+                  >
+                    <Newspaper className="h-4 w-4 transition-transform duration-300 ease-out group-hover:-rotate-6 motion-reduce:transition-none" />
+                    <span>Warta &amp; Acara</span>
                   </Button>
                 </Link>
               </div>
             </div>
 
-            {/* Live Counters */}
+            {/* Live Counters — @shadcnuikit/shineborder13 */}
             <div className="mt-10 grid gap-4 sm:grid-cols-3">
-              <div className="rounded-lg border border-border bg-background/80 p-4">
-                <div className="text-2xl font-bold text-primary">
-                  {landingQuery.data?.stats.publicDocuments ?? 0}
+              <ShineStatCard
+                primaryColor="var(--color-violet-500)"
+                secondaryColor="var(--color-sky-400)"
+                duration={4}
+                borderWidth={1.5}
+                className="group cursor-default bg-card/85 p-5 backdrop-blur-md transition-all duration-300 ease-out hover:-translate-y-1 hover:bg-card/95 hover:shadow-xl hover:shadow-primary/10 motion-reduce:transition-none motion-reduce:transform-none"
+              >
+                <div className="flex items-start justify-between gap-3">
+                  <div className="space-y-1">
+                    <div className="text-3xl font-bold tabular-nums tracking-tight text-primary transition-transform duration-300 ease-out group-hover:translate-x-0.5 motion-reduce:transition-none">
+                      {landingQuery.data?.stats.publicDocuments ?? 0}
+                    </div>
+                    <div className="text-xs font-medium text-muted-foreground">
+                      Dokumen Publik Terverifikasi QR
+                    </div>
+                  </div>
+                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary transition-all duration-300 ease-out group-hover:scale-110 group-hover:bg-primary/15 motion-reduce:transition-none">
+                    <FileText className="h-5 w-5" />
+                  </div>
                 </div>
-                <div className="text-xs text-muted-foreground">Dokumen Publik Terverifikasi QR</div>
-              </div>
-              <div className="rounded-lg border border-border bg-background/80 p-4">
-                <div className="text-2xl font-bold text-primary">
-                  {landingQuery.data?.stats.accreditedUnits ?? 0}
+              </ShineStatCard>
+
+              <ShineStatCard
+                primaryColor="var(--color-sky-400)"
+                secondaryColor="var(--color-emerald-400)"
+                duration={4.5}
+                borderWidth={1.5}
+                className="group cursor-default bg-card/85 p-5 backdrop-blur-md transition-all duration-300 ease-out hover:-translate-y-1 hover:bg-card/95 hover:shadow-xl hover:shadow-primary/10 motion-reduce:transition-none motion-reduce:transform-none"
+              >
+                <div className="flex items-start justify-between gap-3">
+                  <div className="space-y-1">
+                    <div className="text-3xl font-bold tabular-nums tracking-tight text-primary transition-transform duration-300 ease-out group-hover:translate-x-0.5 motion-reduce:transition-none">
+                      {landingQuery.data?.stats.accreditedUnits ?? 0}
+                    </div>
+                    <div className="text-xs font-medium text-muted-foreground">
+                      Unit &amp; Program Studi Terdaftar
+                    </div>
+                  </div>
+                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary transition-all duration-300 ease-out group-hover:scale-110 group-hover:bg-primary/15 motion-reduce:transition-none">
+                    <Building2 className="h-5 w-5" />
+                  </div>
                 </div>
-                <div className="text-xs text-muted-foreground">Unit & Program Studi Terdaftar</div>
-              </div>
-              <div className="rounded-lg border border-border bg-background/80 p-4">
-                <div className="text-2xl font-bold text-primary">
-                  {landingQuery.data?.stats.publishedPosts ?? 0}
+              </ShineStatCard>
+
+              <ShineStatCard
+                primaryColor="var(--color-violet-500)"
+                secondaryColor="var(--color-sky-400)"
+                duration={5}
+                borderWidth={1.5}
+                className="group cursor-default bg-card/85 p-5 backdrop-blur-md transition-all duration-300 ease-out hover:-translate-y-1 hover:bg-card/95 hover:shadow-xl hover:shadow-primary/10 motion-reduce:transition-none motion-reduce:transform-none"
+              >
+                <div className="flex items-start justify-between gap-3">
+                  <div className="space-y-1">
+                    <div className="text-3xl font-bold tabular-nums tracking-tight text-primary transition-transform duration-300 ease-out group-hover:translate-x-0.5 motion-reduce:transition-none">
+                      {landingQuery.data?.stats.publishedPosts ?? 0}
+                    </div>
+                    <div className="text-xs font-medium text-muted-foreground">
+                      Warta &amp; Dokumentasi Kegiatan
+                    </div>
+                  </div>
+                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary transition-all duration-300 ease-out group-hover:scale-110 group-hover:bg-primary/15 motion-reduce:transition-none">
+                    <Newspaper className="h-5 w-5" />
+                  </div>
                 </div>
-                <div className="text-xs text-muted-foreground">Warta & Dokumentasi Kegiatan</div>
-              </div>
+              </ShineStatCard>
             </div>
           </div>
         </section>
@@ -234,28 +311,41 @@ export function PublicLandingPage() {
               </h2>
             </div>
 
-            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
               {landingQuery.data.accreditationShowcase.map((u) => (
-                <Card key={u.id} className="flex flex-col justify-between">
-                  <CardHeader className="space-y-2 pb-3">
-                    <div className="flex items-start justify-between gap-2">
-                      <CardTitle className="flex min-w-0 items-start gap-1.5 text-sm leading-snug">
-                        <Award className="mt-0.5 h-4 w-4 shrink-0 text-primary" />
-                        <span className="min-w-0 break-words">
+                <ShineStatCard
+                  key={u.id}
+                  primaryColor="var(--color-violet-500)"
+                  secondaryColor="var(--color-sky-400)"
+                  duration={4.5}
+                  borderWidth={1.5}
+                  className="group flex flex-col justify-between bg-card/95 transition-all duration-300 ease-out hover:-translate-y-1.5 hover:shadow-xl hover:shadow-primary/10 motion-reduce:transition-none motion-reduce:transform-none"
+                >
+                  <CardHeader className="space-y-3 pb-4">
+                    <div className="flex items-start justify-between gap-2.5">
+                      <CardTitle className="flex min-w-0 items-start gap-2.5 text-sm leading-snug">
+                        <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary transition-all duration-300 ease-out group-hover:scale-110 group-hover:bg-primary/15 motion-reduce:transition-none">
+                          <Award className="h-4 w-4" />
+                        </span>
+                        <span className="min-w-0 pt-1 break-words transition-colors duration-200 group-hover:text-primary">
                           {u.name}
                           {u.degreeLevel ? ` (${u.degreeLevel})` : ''}
                         </span>
                       </CardTitle>
                       {u.accreditationGrade ? (
-                        <StatusBadge label={u.accreditationGrade} tone="success" />
+                        <div className="shrink-0 transition-transform duration-300 ease-out group-hover:scale-105 motion-reduce:transition-none">
+                          <StatusBadge label={u.accreditationGrade} tone="success" />
+                        </div>
                       ) : null}
                     </div>
-                    <CardDescription className="space-y-1 text-xs">
-                      <div>
-                        <span className="font-mono font-semibold text-foreground/80">
-                          [{u.code}]
-                        </span>{' '}
-                        {u.accreditationBody ?? u.accreditationInstrument ?? 'BAN-PT / LAM'}
+                    <CardDescription className="space-y-1.5 text-xs">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span className="rounded bg-muted px-1.5 py-0.5 font-mono text-[11px] font-semibold text-foreground/85 transition-colors duration-200 group-hover:bg-primary/10 group-hover:text-primary">
+                          {u.code}
+                        </span>
+                        <span>
+                          {u.accreditationBody ?? u.accreditationInstrument ?? 'BAN-PT / LAM'}
+                        </span>
                       </div>
                       {u.accreditationSkNumber ? (
                         <div
@@ -266,8 +356,14 @@ export function PublicLandingPage() {
                         </div>
                       ) : null}
                       {u.accreditationExpiredDate ? (
-                        <div className="text-[11px] font-medium text-success-fg">
-                          Berlaku s.d. {formatAccreditationDateId(u.accreditationExpiredDate)}
+                        <div className="inline-flex items-center gap-1.5 text-[11px] font-medium text-success-fg">
+                          <span
+                            className="h-1.5 w-1.5 rounded-full bg-success"
+                            aria-hidden="true"
+                          />
+                          <span>
+                            Berlaku s.d. {formatAccreditationDateId(u.accreditationExpiredDate)}
+                          </span>
                         </div>
                       ) : null}
                     </CardDescription>
@@ -277,14 +373,14 @@ export function PublicLandingPage() {
                       <Link
                         to="/bukti-borang/unit/$unitCode"
                         params={{ unitCode: u.code }}
-                        className="inline-flex items-center gap-1 text-xs font-semibold text-primary hover:underline"
+                        className="group/link inline-flex items-center gap-1 text-xs font-semibold text-primary transition-colors hover:underline"
                       >
                         <span>Buka Portal Asesor Akreditasi</span>
-                        <ExternalLink className="h-3 w-3" />
+                        <ExternalLink className="h-3 w-3 transition-transform duration-200 group-hover/link:translate-x-0.5 group-hover/link:-translate-y-0.5" />
                       </Link>
                     </CardContent>
                   ) : null}
-                </Card>
+                </ShineStatCard>
               ))}
             </div>
           </section>
@@ -402,7 +498,7 @@ export function PublicLandingPage() {
               columns={publicDocColumns}
               data={publicDocRows}
               page={publicDocMeta?.page ?? docPage}
-              limit={publicDocMeta?.limit ?? settings?.docsPerPage ?? 10}
+              limit={publicDocMeta?.limit ?? PUBLIC_DOCS_PER_PAGE}
               total={publicDocMeta?.total ?? publicDocRows.length}
               isLoading={docsQuery.isPending}
               emptyMessage="Belum ada dokumen publik yang sesuai kriteria pencarian."
@@ -429,10 +525,10 @@ export function PublicLandingPage() {
             </div>
             <Link
               to="/berita"
-              className="inline-flex items-center gap-1 text-xs font-semibold text-primary hover:underline"
+              className="group inline-flex items-center gap-1 text-xs font-semibold text-primary transition-colors hover:underline"
             >
               <span>{settings?.newsViewAllLabel ?? 'Lihat Semua Warta Kampus'}</span>
-              <ArrowRight className="h-3.5 w-3.5" />
+              <ArrowRight className="h-3.5 w-3.5 transition-transform duration-200 ease-out group-hover:translate-x-1 motion-reduce:transition-none" />
             </Link>
           </div>
 
@@ -447,20 +543,30 @@ export function PublicLandingPage() {
               {landingQuery.data.latestPosts.map((post) => {
                 const thumb = resolveApiMediaUrl(post.thumbnailUrl);
                 return (
-                  <Card key={post.id} className="flex flex-col overflow-hidden">
-                    {thumb ? (
-                      <img
-                        src={thumb}
-                        alt={post.title}
-                        className="h-40 w-full object-cover"
-                        loading="lazy"
-                      />
-                    ) : (
-                      <div className="flex h-40 w-full items-center justify-center bg-muted/40 text-muted-foreground">
-                        <Newspaper className="h-6 w-6" />
-                      </div>
-                    )}
-                    <CardHeader className="pb-2">
+                  <Card
+                    key={post.id}
+                    className="group flex flex-col overflow-hidden transition-all duration-300 ease-out hover:-translate-y-1.5 hover:border-primary/40 hover:shadow-xl hover:shadow-primary/10 motion-reduce:transition-none motion-reduce:transform-none"
+                  >
+                    <Link
+                      to="/berita/$slug"
+                      params={{ slug: post.slug }}
+                      className="block overflow-hidden"
+                      tabIndex={-1}
+                    >
+                      {thumb ? (
+                        <img
+                          src={thumb}
+                          alt={post.title}
+                          className="h-44 w-full object-cover transition-transform duration-500 ease-out group-hover:scale-105 motion-reduce:transition-none"
+                          loading="lazy"
+                        />
+                      ) : (
+                        <div className="flex h-44 w-full items-center justify-center bg-muted/40 text-muted-foreground transition-colors duration-300 group-hover:bg-primary/5 group-hover:text-primary">
+                          <Newspaper className="h-6 w-6 transition-transform duration-300 group-hover:scale-110" />
+                        </div>
+                      )}
+                    </Link>
+                    <CardHeader className="pb-4">
                       <div className="flex items-center gap-1.5">
                         <StatusBadge label={post.categoryName} tone="info" />
                         <StatusBadge label={post.unitCode} tone="neutral" />
@@ -469,7 +575,7 @@ export function PublicLandingPage() {
                         <Link
                           to="/berita/$slug"
                           params={{ slug: post.slug }}
-                          className="hover:text-primary hover:underline"
+                          className="transition-colors duration-200 group-hover:text-primary hover:underline"
                         >
                           {post.title}
                         </Link>

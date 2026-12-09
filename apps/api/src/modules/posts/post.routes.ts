@@ -156,6 +156,10 @@ export const publicPostRoutes = new Hono()
     const data = await postService.listPublicPosts(c.req.valid('query'));
     return c.json(ok(data));
   })
+  .get('/sitemap', async (c) => {
+    const items = await postService.listPublicPostSitemapItems();
+    return c.json(ok(items));
+  })
   .get('/:slug', async (c) => {
     const detail = await postService.getPublicPostBySlug(c.req.param('slug'));
     return c.json(ok(detail));

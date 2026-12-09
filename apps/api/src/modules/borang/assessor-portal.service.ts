@@ -1,11 +1,13 @@
 import crypto from 'node:crypto';
 import path from 'node:path';
-import { and, asc, count, desc, eq, ilike, inArray, or, sql, type SQL } from 'drizzle-orm';
+import { and, asc, count, desc, eq, ilike, inArray, isNull, or, sql, type SQL } from 'drizzle-orm';
 import {
   academicYears,
   accreditationCriteria,
   borangEvidenceCriterion,
   borangEvidences,
+  postCategories,
+  posts,
   units,
 } from '@dms/db/schema';
 import type { BorangSourceType, PublicAssessorPortalQuery } from '@dms/shared';
@@ -185,6 +187,12 @@ export function verifyAssessorSessionToken(
   return a.length === b.length && crypto.timingSafeEqual(a, b);
 }
 
+function buildPublicMediaPath(relPath: string | null): string | null {
+  if (!relPath) return null;
+  if (relPath.startsWith('http://') || relPath.startsWith('https://')) return relPath;
+  return `/api/v1/public/media/${relPath.replace(/^\/+/, '')}`;
+}
+
 async function loadPublicUnitByCode(unitCode: string) {
   const unitRow = await findPublicUnitByCode(unitCode);
   if (!unitRow) {
@@ -352,7 +360,7 @@ export async function getPublicAssessorDossier(
   const whereClause = and(...conditions);
   const offset = (query.page - 1) * query.limit;
 
-  const [countRow, rows, criteriaSummary, yearsRows] = await Promise.all([
+  const [countRow, rows, criteriaSummary, yearsRows, borangPostRows] = await Promise.all([
     db.select({ total: count() }).from(borangEvidences).where(whereClause),
     db
       .select({
@@ -414,6 +422,36 @@ export async function getPublicAssessorDossier(
       .select({ id: academicYears.id, name: academicYears.name })
       .from(academicYears)
       .orderBy(desc(academicYears.id)),
+    db
+      .select({
+        id: posts.id,
+        title: posts.title,
+        slug: posts.slug,
+        excerpt: posts.excerpt,
+        thumbnailUrl: posts.thumbnailUrl,
+        eventDate: posts.eventDate,
+        eventLocation: posts.eventLocation,
+        publishedAt: posts.publishedAt,
+        photosCount: posts.photosCount,
+        viewsCount: posts.viewsCount,
+        categoryName: postCategories.name,
+        categorySlug: postCategories.slug,
+        academicYearId: posts.academicYearId,
+        academicYearName: academicYears.name,
+      })
+      .from(posts)
+      .innerJoin(postCategories, eq(posts.postCategoryId, postCategories.id))
+      .leftJoin(academicYears, eq(posts.academicYearId, academicYears.id))
+      .where(
+        and(
+          eq(posts.unitId, unit.id),
+          eq(posts.isBorang, true),
+          eq(posts.status, 'published'),
+          isNull(posts.deletedAt),
+        ),
+      )
+      .orderBy(desc(posts.eventDate), desc(posts.publishedAt), desc(posts.id))
+      .limit(100),
   ]);
 
   const evidenceIds = rows.map((r) => r.id);
@@ -453,6 +491,10 @@ export async function getPublicAssessorDossier(
       ...r,
       sourceType: r.sourceType as BorangSourceType,
       criteria: critMap.get(r.id) ?? [],
+    })),
+    borangPosts: borangPostRows.map((p) => ({
+      ...p,
+      thumbnailUrl: buildPublicMediaPath(p.thumbnailUrl),
     })),
     meta: {
       page: query.page,

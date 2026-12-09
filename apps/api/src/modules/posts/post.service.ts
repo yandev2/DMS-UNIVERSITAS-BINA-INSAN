@@ -1014,6 +1014,27 @@ export async function listPublicPosts(query: PublicPostsQuery) {
   };
 }
 
+/**
+ * Mengembalikan daftar slug & waktu pembaruan berita publik terbit untuk generasi sitemap.xml.
+ */
+export async function listPublicPostSitemapItems() {
+  const rows = await db
+    .select({
+      slug: posts.slug,
+      updatedAt: posts.updatedAt,
+      publishedAt: posts.publishedAt,
+    })
+    .from(posts)
+    .where(and(eq(posts.status, 'published'), isNull(posts.deletedAt)))
+    .orderBy(desc(posts.publishedAt), desc(posts.id))
+    .limit(5000);
+
+  return rows.map((row) => ({
+    slug: row.slug,
+    lastModified: (row.updatedAt ?? row.publishedAt ?? new Date()).toISOString(),
+  }));
+}
+
 export async function getPublicPostBySlug(slug: string) {
   const [row] = await db
     .select({

@@ -81,7 +81,6 @@ export function PublicShell({ children, subHeader }: PublicShellProps) {
   const cleanPath = pathname.replace(/\/+$/, '') || '/';
   const isHome = cleanPath === '/';
   const isNews = cleanPath === '/berita' || cleanPath.startsWith('/berita/');
-  const isPermits = cleanPath === '/izin-penelitian' || cleanPath.startsWith('/izin-penelitian/');
 
   const socialItems = [
     {
@@ -147,10 +146,10 @@ export function PublicShell({ children, subHeader }: PublicShellProps) {
 
   const navLinkClass = (active: boolean) =>
     cn(
-      'inline-flex items-center rounded-lg px-3 py-1.5 text-xs font-medium transition-colors',
+      'inline-flex items-center rounded-lg px-3 py-1.5 text-xs font-medium transition-all duration-200 ease-out motion-reduce:transition-none',
       active
-        ? 'bg-primary/10 font-semibold text-primary'
-        : 'text-muted-foreground hover:bg-muted/60 hover:text-foreground',
+        ? 'bg-primary/10 font-semibold text-primary shadow-2xs'
+        : 'text-muted-foreground hover:-translate-y-0.5 hover:bg-muted/70 hover:text-foreground active:translate-y-0',
     );
 
   return (
@@ -159,20 +158,20 @@ export function PublicShell({ children, subHeader }: PublicShellProps) {
       <header className="sticky top-0 z-30 border-b border-border/80 bg-card/95 backdrop-blur-md">
         <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-4 px-4">
           {/* Brand Identity */}
-          <Link to="/" className="flex min-w-0 items-center gap-2.5">
+          <Link to="/" className="group flex min-w-0 items-center gap-2.5">
             {logoUrl ? (
               <img
                 src={logoUrl}
                 alt={`Logo ${universityName}`}
-                className="h-9 w-9 shrink-0 rounded-md object-contain"
+                className="h-9 w-9 shrink-0 rounded-md object-contain transition-transform duration-300 ease-out group-hover:scale-105 motion-reduce:transition-none"
               />
             ) : (
-              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-primary text-xs font-bold text-primary-foreground shadow-2xs">
+              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-primary text-xs font-bold text-primary-foreground shadow-2xs transition-transform duration-300 ease-out group-hover:scale-105 motion-reduce:transition-none">
                 {universityAcronym.slice(0, 2).toUpperCase()}
               </span>
             )}
             <div className="min-w-0 leading-tight">
-              <div className="truncate text-sm font-bold tracking-tight text-foreground">
+              <div className="truncate text-sm font-bold tracking-tight text-foreground transition-colors duration-200 group-hover:text-primary">
                 {universityName}
               </div>
               <div className="hidden truncate text-[11px] text-muted-foreground sm:block">
@@ -186,14 +185,11 @@ export function PublicShell({ children, subHeader }: PublicShellProps) {
             <Link to="/" className={navLinkClass(isHome)}>
               Beranda
             </Link>
-            <a href="/#dokumen-publik" className={navLinkClass(false)}>
+            <Link to="/" hash="dokumen-publik" className={navLinkClass(false)}>
               Dokumen Publik
-            </a>
+            </Link>
             <Link to="/berita" className={navLinkClass(isNews)}>
               Warta &amp; Acara
-            </Link>
-            <Link to="/izin-penelitian" className={navLinkClass(isPermits)}>
-              Izin Penelitian
             </Link>
           </nav>
 
@@ -204,18 +200,21 @@ export function PublicShell({ children, subHeader }: PublicShellProps) {
               onClick={handleToggleTheme}
               aria-label={isDark ? 'Aktifkan mode terang' : 'Aktifkan mode gelap'}
               title={isDark ? 'Mode Terang' : 'Mode Gelap'}
-              className="inline-flex h-9 w-9 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              className="group inline-flex h-9 w-9 items-center justify-center rounded-lg text-muted-foreground transition-all duration-200 ease-out hover:bg-muted hover:text-foreground active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring motion-reduce:transition-none"
             >
-              {isDark ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
+              {isDark ? (
+                <Sun className="h-4 w-4 transition-transform duration-300 group-hover:rotate-45" />
+              ) : (
+                <Moon className="h-4 w-4 transition-transform duration-300 group-hover:-rotate-12" />
+              )}
             </button>
 
             <Link
               to="/login"
-              className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-surface-inverse px-3.5 text-xs font-semibold text-surface-inverse-foreground shadow-xs transition-colors hover:bg-surface-inverse-elevated dark:bg-primary dark:text-primary-foreground dark:hover:bg-primary/90"
+              className="group hidden h-9 items-center gap-1.5 rounded-lg bg-surface-inverse px-3.5 text-xs font-semibold text-surface-inverse-foreground shadow-xs transition-all duration-200 ease-out hover:-translate-y-0.5 hover:bg-surface-inverse-elevated hover:shadow-md active:translate-y-0 md:inline-flex dark:bg-primary dark:text-primary-foreground dark:hover:bg-primary/90 motion-reduce:transition-none"
             >
-              <LogIn className="h-3.5 w-3.5" />
-              <span className="hidden sm:inline">Portal Staf / Admin</span>
-              <span className="sm:hidden">Masuk</span>
+              <LogIn className="h-3.5 w-3.5 transition-transform duration-200 group-hover:translate-x-0.5" />
+              <span>Portal Staf / Admin</span>
             </Link>
 
             <button
@@ -240,19 +239,27 @@ export function PublicShell({ children, subHeader }: PublicShellProps) {
               <Link to="/" className={navLinkClass(isHome)}>
                 Beranda
               </Link>
-              <a
-                href="/#dokumen-publik"
+              <Link
+                to="/"
+                hash="dokumen-publik"
                 onClick={() => setMobileMenuOpen(false)}
                 className={navLinkClass(false)}
               >
                 Dokumen Publik
-              </a>
+              </Link>
               <Link to="/berita" className={navLinkClass(isNews)}>
                 Warta &amp; Acara
               </Link>
-              <Link to="/izin-penelitian" className={navLinkClass(isPermits)}>
-                Izin Penelitian
-              </Link>
+              <div className="mt-1.5 border-t border-border/70 pt-2.5">
+                <Link
+                  to="/login"
+                  onClick={() => setMobileMenuOpen(false)}
+                  className="group flex h-10 w-full items-center justify-center gap-2 rounded-lg bg-surface-inverse px-3.5 text-xs font-semibold text-surface-inverse-foreground shadow-xs transition-all duration-200 ease-out hover:bg-surface-inverse-elevated active:scale-[0.99] dark:bg-primary dark:text-primary-foreground dark:hover:bg-primary/90 motion-reduce:transition-none"
+                >
+                  <LogIn className="h-3.5 w-3.5 transition-transform duration-200 group-hover:translate-x-0.5" />
+                  <span>Masuk — Portal Staf / Admin</span>
+                </Link>
+              </div>
             </div>
           </nav>
         ) : null}
@@ -344,27 +351,35 @@ export function PublicShell({ children, subHeader }: PublicShellProps) {
               </h3>
               <ul className="space-y-2 text-xs text-surface-inverse-muted">
                 <li>
-                  <Link to="/" className="transition-colors hover:text-white">
+                  <Link
+                    to="/"
+                    className="inline-block transition-all duration-200 hover:translate-x-1 hover:text-white"
+                  >
                     Beranda Utama
                   </Link>
                 </li>
                 <li>
-                  <a href="/#dokumen-publik" className="transition-colors hover:text-white">
+                  <Link
+                    to="/"
+                    hash="dokumen-publik"
+                    className="inline-block transition-all duration-200 hover:translate-x-1 hover:text-white"
+                  >
                     Daftar Dokumen Publik
-                  </a>
+                  </Link>
                 </li>
                 <li>
-                  <Link to="/berita" className="transition-colors hover:text-white">
+                  <Link
+                    to="/berita"
+                    className="inline-block transition-all duration-200 hover:translate-x-1 hover:text-white"
+                  >
                     Warta &amp; Dokumentasi Kegiatan
                   </Link>
                 </li>
                 <li>
-                  <Link to="/izin-penelitian" className="transition-colors hover:text-white">
-                    Layanan Izin Penelitian
-                  </Link>
-                </li>
-                <li>
-                  <Link to="/login" className="transition-colors hover:text-white">
+                  <Link
+                    to="/login"
+                    className="inline-block transition-all duration-200 hover:translate-x-1 hover:text-white"
+                  >
                     Portal Masuk Staf / Admin
                   </Link>
                 </li>
@@ -390,7 +405,7 @@ export function PublicShell({ children, subHeader }: PublicShellProps) {
                       rel="noopener noreferrer"
                       title={item.label}
                       aria-label={`${item.label} ${universityName}`}
-                      className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-surface-inverse-hover/80 bg-surface-inverse-elevated/80 text-surface-inverse-muted transition-colors hover:border-surface-inverse-subtle hover:bg-surface-inverse-hover hover:text-surface-inverse-foreground"
+                      className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-surface-inverse-hover/80 bg-surface-inverse-elevated/80 text-surface-inverse-muted transition-all duration-200 ease-out hover:-translate-y-0.5 hover:scale-105 hover:border-surface-inverse-subtle hover:bg-surface-inverse-hover hover:text-surface-inverse-foreground hover:shadow-md motion-reduce:transition-none"
                     >
                       {item.icon}
                     </a>
@@ -409,22 +424,16 @@ export function PublicShell({ children, subHeader }: PublicShellProps) {
             <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
               <span>
                 Dikembangkan oleh:{' '}
-                <strong className="font-bold uppercase text-white">
-                  {settings?.developerName ?? 'RIAN DINATA'}
-                </strong>
+                <strong className="font-bold uppercase text-white">RIAN DINATA</strong>
               </span>
-              {(settings?.developerEmail ?? 'ryanxxjr@gmail.com') ? (
-                <>
-                  <span aria-hidden="true">•</span>
-                  <a
-                    href={`mailto:${settings?.developerEmail ?? 'ryanxxjr@gmail.com'}`}
-                    className="inline-flex items-center gap-1 text-info transition-colors hover:opacity-85 hover:underline"
-                  >
-                    <Mail className="h-3 w-3" />
-                    <span>{settings?.developerEmail ?? 'ryanxxjr@gmail.com'}</span>
-                  </a>
-                </>
-              ) : null}
+              <span aria-hidden="true">•</span>
+              <a
+                href="mailto:ryanxxjr@gmail.com"
+                className="inline-flex items-center gap-1 text-info transition-colors hover:opacity-85 hover:underline"
+              >
+                <Mail className="h-3 w-3" />
+                <span>ryanxxjr@gmail.com</span>
+              </a>
               {devWebsiteUrl ? (
                 <>
                   <span aria-hidden="true">•</span>

@@ -1,4 +1,4 @@
-import { and, asc, count, desc, eq, ilike, inArray, isNull, or, type SQL } from 'drizzle-orm';
+import { and, asc, count, desc, eq, ilike, inArray, isNull, or, sql, type SQL } from 'drizzle-orm';
 import {
   academicYears,
   outgoingLetters,
@@ -8,7 +8,10 @@ import {
 } from '@dms/db/schema';
 import {
   RESEARCH_PERMIT_DEDUP_SECONDS,
+  RESEARCH_PERMIT_DELETE_PERMISSIONS,
+  RESEARCH_PERMIT_MANAGE_PERMISSIONS,
   RESEARCH_PERMIT_RATE_LIMIT_PER_MINUTE,
+  RESEARCH_PERMIT_VIEW_PERMISSIONS,
   type BulkIssueResearchPermitInput,
   type IssueResearchPermitInput,
   type OutgoingLetterStatus,
@@ -31,9 +34,8 @@ import { sanitizeCodeSegment } from '../../core/files/document-naming.js';
 import { validateWordBuffer } from '../../core/files/file-validator.js';
 import { deleteStorageFile, readStorageFile, writeStorageFile } from '../../core/files/storage.js';
 import { generateAtomicResearchPermitCode } from '../../core/numbering/document-numbering.js';
-import type { AuthUserContext } from '../../core/policy/access-policy.js';
+import { hasAnyPermission, type AuthUserContext } from '../../core/policy/access-policy.js';
 import { dispatchResearchPermitJob } from '../../core/queue/research-permit-queue.js';
-import { canManageCentralLetters } from '../letters/letter.policy.js';
 import { resolveEffectiveTemplate } from './research-permit.processor.js';
 import { findResearchPermitById } from './research-permit.repository.js';
 
@@ -103,10 +105,24 @@ export interface UnitTemplateInfo {
   effectiveTemplateName: string | null;
 }
 
-function assertCentralPermitManager(actor: AuthUserContext): void {
-  if (!canManageCentralLetters(actor)) {
+function assertCanViewResearchPermits(actor: AuthUserContext): void {
+  if (!hasAnyPermission(actor, RESEARCH_PERMIT_VIEW_PERMISSIONS)) {
+    throw new ForbiddenError('Anda tidak memiliki izin untuk melihat data izin penelitian.');
+  }
+}
+
+function assertCanManageResearchPermits(actor: AuthUserContext): void {
+  if (!hasAnyPermission(actor, RESEARCH_PERMIT_MANAGE_PERMISSIONS)) {
     throw new ForbiddenError(
-      'Hanya pengelola persuratan pusat (izin letter.manage_central) atau Super Admin yang dapat memproses izin penelitian.',
+      'Anda tidak memiliki izin untuk memproses atau mengelola izin penelitian.',
+    );
+  }
+}
+
+function assertCanDeleteResearchPermits(actor: AuthUserContext): void {
+  if (!hasAnyPermission(actor, RESEARCH_PERMIT_DELETE_PERMISSIONS)) {
+    throw new ForbiddenError(
+      'Anda tidak memiliki izin untuk menghapus permohonan izin penelitian.',
     );
   }
 }
@@ -178,6 +194,32 @@ export async function submitPublicResearchPermit(
 
   if (!prodi || prodi.type !== 'prodi') {
     throw new BadRequestError('Program Studi yang dipilih tidak valid atau tidak aktif.');
+  }
+
+  // 4. Validasi antrean aktif: tolak jika NIM + Prodi masih menunggu peninjauan Humas atau sedang di antrean penomoran
+  const [activePermit] = await db
+    .select({
+      requestCode: researchPermitRequests.requestCode,
+      status: researchPermitRequests.status,
+    })
+    .from(researchPermitRequests)
+    .where(
+      and(
+        eq(researchPermitRequests.unitId, prodi.id),
+        sql`UPPER(TRIM(${researchPermitRequests.nim})) = ${normalizedNim}`,
+        inArray(researchPermitRequests.status, ['pending_humas', 'queued']),
+      ),
+    )
+    .limit(1);
+
+  if (activePermit) {
+    const statusLabel =
+      activePermit.status === 'queued'
+        ? 'sedang berada dalam antrean penomoran'
+        : 'masih menunggu peninjauan Humas';
+    throw new ConflictError(
+      `Permohonan untuk NIM ${normalizedNim} pada ${prodi.name} (kode ${activePermit.requestCode}) ${statusLabel}. Mohon tunggu hingga proses selesai sebelum mengajukan kembali.`,
+    );
   }
 
   const [activeYear] = await db
@@ -435,7 +477,7 @@ export async function listResearchPermitRequests(
   items: ResearchPermitAdminItem[];
   meta: { page: number; limit: number; total: number; totalPages: number };
 }> {
-  assertCentralPermitManager(actor);
+  assertCanViewResearchPermits(actor);
 
   const conditions: SQL[] = [];
   if (query.status) conditions.push(eq(researchPermitRequests.status, query.status));
@@ -566,7 +608,7 @@ export async function issueSingleResearchPermit(
   letterNumber?: string;
   jobId?: string;
 }> {
-  assertCentralPermitManager(actor);
+  assertCanManageResearchPermits(actor);
 
   const reqRow = await findResearchPermitById(id);
 
@@ -620,7 +662,7 @@ export async function issueBulkResearchPermits(
   queuedCount: number;
   failed: Array<{ id: number; message: string }>;
 }> {
-  assertCentralPermitManager(actor);
+  assertCanManageResearchPermits(actor);
 
   let issuedCount = 0;
   let queuedCount = 0;
@@ -655,7 +697,7 @@ export async function rejectResearchPermit(
   actor: AuthUserContext,
   meta: ClientMeta,
 ): Promise<void> {
-  assertCentralPermitManager(actor);
+  assertCanManageResearchPermits(actor);
 
   const [reqRow] = await db
     .select({ id: researchPermitRequests.id, requestCode: researchPermitRequests.requestCode })
@@ -699,7 +741,7 @@ export async function deleteResearchPermitRequest(
   actor: AuthUserContext,
   meta: ClientMeta,
 ): Promise<void> {
-  assertCentralPermitManager(actor);
+  assertCanDeleteResearchPermits(actor);
 
   const [reqRow] = await db
     .select({ id: researchPermitRequests.id, requestCode: researchPermitRequests.requestCode })
@@ -728,7 +770,7 @@ export async function deleteResearchPermitRequest(
 }
 
 export async function listUnitTemplates(actor: AuthUserContext): Promise<UnitTemplateInfo[]> {
-  assertCentralPermitManager(actor);
+  assertCanViewResearchPermits(actor);
 
   const rows = await db
     .select({
@@ -790,7 +832,7 @@ export async function uploadUnitTemplate(
   actor: AuthUserContext,
   meta: ClientMeta,
 ): Promise<UnitTemplateInfo[]> {
-  assertCentralPermitManager(actor);
+  assertCanManageResearchPermits(actor);
 
   const validated = validateWordBuffer(file.buffer, file.fileName);
   if (validated.extension !== 'docx') {
@@ -853,7 +895,7 @@ export async function deleteUnitTemplate(
   actor: AuthUserContext,
   meta: ClientMeta,
 ): Promise<void> {
-  assertCentralPermitManager(actor);
+  assertCanManageResearchPermits(actor);
 
   const [unitRow] = await db
     .select({
@@ -898,7 +940,7 @@ export async function downloadUnitTemplate(
   unitId: number,
   actor: AuthUserContext,
 ): Promise<{ buffer: Buffer; fileName: string }> {
-  assertCentralPermitManager(actor);
+  assertCanViewResearchPermits(actor);
 
   const [unitRow] = await db
     .select({

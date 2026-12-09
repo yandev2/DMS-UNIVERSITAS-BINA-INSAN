@@ -36,6 +36,27 @@ export function getUnitTemplateDownloadUrl(unitId: number): string {
   return `${API_BASE_URL}/api/v1/research-permits/templates/${unitId}/download`;
 }
 
+export function getStudentPortalQrUrl(download = false): string {
+  return `${API_BASE_URL}/api/v1/research-permits/portal-qr${download ? '?download=1' : ''}`;
+}
+
+export function useStudentPortalQrQuery(enabled: boolean) {
+  return useQuery({
+    queryKey: ['admin', 'research-permits', 'portal-qr'] as const,
+    enabled,
+    staleTime: 5 * 60 * 1000,
+    queryFn: async () => {
+      const res = await fetch(getStudentPortalQrUrl(false), {
+        credentials: 'include',
+        headers: { accept: 'application/json' },
+      });
+      if (!res.ok) throw new Error(await readError(res, 'Gagal membuat QR Code portal mahasiswa'));
+      const body = (await res.json()) as { data: { portalUrl: string; dataUrl: string } };
+      return body.data;
+    },
+  });
+}
+
 export function usePublicProdisQuery() {
   return useQuery({
     queryKey: researchPermitQueryKeys.publicProdis,
