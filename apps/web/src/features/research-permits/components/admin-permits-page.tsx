@@ -1,7 +1,12 @@
 import { useMemo, useState } from 'react';
 import { Link } from '@tanstack/react-router';
 import type { ColumnDef } from '@tanstack/react-table';
-import { RESEARCH_PERMIT_PLACEHOLDERS, type ResearchPermitStatus } from '@dms/shared';
+import {
+  RESEARCH_PERMIT_DELETE_PERMISSIONS,
+  RESEARCH_PERMIT_MANAGE_PERMISSIONS,
+  RESEARCH_PERMIT_PLACEHOLDERS,
+  type ResearchPermitStatus,
+} from '@dms/shared';
 import {
   CheckCircle2,
   Download,
@@ -28,6 +33,8 @@ import { FileUpload } from '@/components/ui/file-upload';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select } from '@/components/ui/select';
+import { useCurrentUserQuery } from '@/features/auth/api';
+import { hasAnyClientPermission } from '@/lib/rbac';
 import {
   getUnitTemplateDownloadUrl,
   useAdminPermitsQuery,
@@ -53,6 +60,10 @@ export interface PermitsInitialSearch {
 }
 
 export function AdminPermitsPage({ initialSearch }: { initialSearch?: PermitsInitialSearch }) {
+  const meQuery = useCurrentUserQuery();
+  const canManage = hasAnyClientPermission(meQuery.data, RESEARCH_PERMIT_MANAGE_PERMISSIONS);
+  const canDelete = hasAnyClientPermission(meQuery.data, RESEARCH_PERMIT_DELETE_PERMISSIONS);
+
   const [activeTab, setActiveTab] = useState<AdminTab>('requests');
 
   // Queue tab state
@@ -247,7 +258,7 @@ export function AdminPermitsPage({ initialSearch }: { initialSearch?: PermitsIni
         cell: ({ row }) => (
           <input
             type="checkbox"
-            disabled={row.original.status !== 'pending_humas'}
+            disabled={!canManage || row.original.status !== 'pending_humas'}
             checked={selectedIds.includes(row.original.id)}
             onChange={() => toggleSelect(row.original.id)}
           />
@@ -337,7 +348,7 @@ export function AdminPermitsPage({ initialSearch }: { initialSearch?: PermitsIni
                 icon: CheckCircle2,
                 tone: 'success',
                 showLabel: true,
-                hidden: row.original.status === 'queued',
+                hidden: !canManage || row.original.status === 'queued',
                 disabled: issueSingle.isPending,
                 onClick: () => void handleIssueSingle(row.original.id, row.original.requestCode),
               },
@@ -346,7 +357,7 @@ export function AdminPermitsPage({ initialSearch }: { initialSearch?: PermitsIni
                 label: `Tolak ${row.original.requestCode}`,
                 icon: XCircle,
                 tone: 'warning',
-                hidden: row.original.status !== 'pending_humas',
+                hidden: !canManage || row.original.status !== 'pending_humas',
                 onClick: () =>
                   setRejectTarget({ id: row.original.id, code: row.original.requestCode }),
               },
@@ -355,6 +366,7 @@ export function AdminPermitsPage({ initialSearch }: { initialSearch?: PermitsIni
                 label: `Hapus ${row.original.requestCode}`,
                 icon: Trash2,
                 tone: 'danger',
+                hidden: !canDelete,
                 onClick: () =>
                   setDeleteTarget({ id: row.original.id, code: row.original.requestCode }),
               },
@@ -363,7 +375,7 @@ export function AdminPermitsPage({ initialSearch }: { initialSearch?: PermitsIni
         ),
       },
     ],
-    [pendingIdsOnPage, selectedIds, issueSingle.isPending, requiresWet],
+    [canManage, canDelete, pendingIdsOnPage, selectedIds, issueSingle.isPending, requiresWet],
   );
 
   const templateColumns = useMemo<ColumnDef<DmsTableFeatures, TemplateRow, unknown>[]>(
@@ -427,18 +439,20 @@ export function AdminPermitsPage({ initialSearch }: { initialSearch?: PermitsIni
             <TableRowActions
               className="w-full"
               prefix={
-                <FileUpload
-                  accept=".docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
-                  maxSizeMB={10}
-                  compact
-                  className="w-52"
-                  value={null}
-                  onChange={(f) => {
-                    if (f) void handleUploadTemplate(u.id, u.code, f);
-                  }}
-                  label={u.hasOwnTemplate ? 'Ganti template .docx' : 'Unggah template .docx'}
-                  hint=".docx • Maks 10MB"
-                />
+                canManage ? (
+                  <FileUpload
+                    accept=".docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+                    maxSizeMB={10}
+                    compact
+                    className="w-52"
+                    value={null}
+                    onChange={(f) => {
+                      if (f) void handleUploadTemplate(u.id, u.code, f);
+                    }}
+                    label={u.hasOwnTemplate ? 'Ganti template .docx' : 'Unggah template .docx'}
+                    hint=".docx • Maks 10MB"
+                  />
+                ) : undefined
               }
               actions={[
                 {
@@ -468,7 +482,7 @@ export function AdminPermitsPage({ initialSearch }: { initialSearch?: PermitsIni
                   label: `Hapus template ${u.code}`,
                   icon: Trash2,
                   tone: 'danger',
-                  hidden: !u.hasOwnTemplate,
+                  hidden: !canManage || !u.hasOwnTemplate,
                   onClick: () => void deleteTemplate.mutateAsync(u.id),
                 },
               ]}
@@ -477,7 +491,7 @@ export function AdminPermitsPage({ initialSearch }: { initialSearch?: PermitsIni
         },
       },
     ],
-    [deleteTemplate],
+    [canManage, deleteTemplate],
   );
 
   return (
@@ -607,28 +621,30 @@ export function AdminPermitsPage({ initialSearch }: { initialSearch?: PermitsIni
             }
           />
 
-          <div className="flex flex-wrap items-center justify-end gap-3">
-            <label className="flex items-center gap-1.5 text-xs">
-              <input
-                type="checkbox"
-                checked={requiresWet}
-                onChange={(e) => setRequiresWet(e.target.checked)}
-              />
-              <span>Tahan di TTD Basah</span>
-            </label>
-            <Button
-              size="sm"
-              disabled={selectedIds.length === 0 || bulkIssue.isPending}
-              onClick={() => void handleBulkIssue()}
-            >
-              <CheckCircle2 className="h-4 w-4" />
-              <span>
-                {bulkIssue.isPending
-                  ? 'Menerbitkan...'
-                  : `Terbitkan Massal (${selectedIds.length})`}
-              </span>
-            </Button>
-          </div>
+          {canManage ? (
+            <div className="flex flex-wrap items-center justify-end gap-3">
+              <label className="flex items-center gap-1.5 text-xs">
+                <input
+                  type="checkbox"
+                  checked={requiresWet}
+                  onChange={(e) => setRequiresWet(e.target.checked)}
+                />
+                <span>Tahan di TTD Basah</span>
+              </label>
+              <Button
+                size="sm"
+                disabled={selectedIds.length === 0 || bulkIssue.isPending}
+                onClick={() => void handleBulkIssue()}
+              >
+                <CheckCircle2 className="h-4 w-4" />
+                <span>
+                  {bulkIssue.isPending
+                    ? 'Menerbitkan...'
+                    : `Terbitkan Massal (${selectedIds.length})`}
+                </span>
+              </Button>
+            </div>
+          ) : null}
 
           <FormDialog
             open={rejectTarget !== null}

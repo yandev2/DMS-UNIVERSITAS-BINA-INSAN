@@ -331,5 +331,21 @@ describe('RBAC & Strict Bureaucracy Access Policy (UNIVBI)', () => {
       delegatedContexts: [kabagTlk],
     });
     expect(canViewDocument(stafWithPlh, docMarketing)).toBe(true);
+
+    // Custom role tanpa slug struktural namun memiliki capability `document.scope_subtree` otomatis mendapat cakupan subtree
+    const customSubtreeAuditor = makeUser({
+      id: 77,
+      roles: ['auditor_kustom' as RoleName],
+      unitId: 20,
+      unitCode: 'TLK',
+      unitMaterializedPath: 'REKTORAT.WAREK2.TLK',
+      isUnitHead: false,
+      permissions: new Set([PERMISSIONS.DOCUMENT_SCOPE_SUBTREE]),
+    });
+    expect(getCommandScopeStrategy(customSubtreeAuditor)).toEqual({
+      mode: 'subtree',
+      pathPrefix: 'REKTORAT.WAREK2.TLK',
+    });
+    expect(canViewDocument(customSubtreeAuditor, docMarketing)).toBe(true);
   });
 });

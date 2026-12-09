@@ -1,5 +1,5 @@
 import { useMemo, useState, type FormEvent } from 'react';
-import { createRoleSchema, updateRoleSchema } from '@dms/shared';
+import { createRoleSchema, PERMISSION_GROUP_META, updateRoleSchema } from '@dms/shared';
 import type { ColumnDef } from '@tanstack/react-table';
 import { Pencil, Plus, Search, ShieldCheck, Trash2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -68,11 +68,18 @@ export function RolesPage() {
     const term = permFilter.trim().toLowerCase();
     const map = new Map<string, Array<{ id: number; name: string; description: string | null }>>();
     for (const p of allPermissions) {
+      const groupMeta = PERMISSION_GROUP_META[p.group];
+      const matchesGroupMeta =
+        groupMeta &&
+        (groupMeta.label.toLowerCase().includes(term) ||
+          groupMeta.keywords.toLowerCase().includes(term));
+
       if (
         term &&
         !p.name.toLowerCase().includes(term) &&
         !(p.description ?? '').toLowerCase().includes(term) &&
-        !p.group.toLowerCase().includes(term)
+        !p.group.toLowerCase().includes(term) &&
+        !matchesGroupMeta
       ) {
         continue;
       }
@@ -80,7 +87,12 @@ export function RolesPage() {
       list.push({ id: p.id, name: p.name, description: p.description });
       map.set(p.group, list);
     }
-    return Array.from(map.entries()).sort(([a], [b]) => a.localeCompare(b));
+    return Array.from(map.entries()).sort(([a], [b]) => {
+      const orderA = PERMISSION_GROUP_META[a]?.order ?? 999;
+      const orderB = PERMISSION_GROUP_META[b]?.order ?? 999;
+      if (orderA !== orderB) return orderA - orderB;
+      return a.localeCompare(b);
+    });
   }, [allPermissions, permFilter]);
 
   const resetForm = () => {
@@ -354,11 +366,11 @@ export function RolesPage() {
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="text-xs font-semibold">Matriks Izin (Permissions)</div>
                   <div className="flex items-center gap-2">
-                    <div className="relative w-56">
+                    <div className="relative w-72">
                       <Search className="pointer-events-none absolute left-2.5 top-2 h-3.5 w-3.5 text-muted-foreground" />
                       <Input
                         className="h-8 pl-8 text-xs"
-                        placeholder="Filter izin / modul..."
+                        placeholder="Cari izin / modul (mis: izin penelitian)..."
                         value={permFilter}
                         onChange={(e) => setPermFilter(e.target.value)}
                       />
@@ -383,16 +395,34 @@ export function RolesPage() {
                 </div>
 
                 <div className="max-h-80 space-y-3 overflow-y-auto pr-1">
+                  {groupedPermissions.length === 0 ? (
+                    <div className="rounded-md border border-dashed border-border bg-card p-6 text-center text-xs text-muted-foreground">
+                      Tidak ada modul atau izin yang cocok dengan pencarian "{permFilter}".
+                    </div>
+                  ) : null}
                   {groupedPermissions.map(([group, perms]) => {
                     const groupIds = perms.map((p) => p.id);
                     const checkedCount = groupIds.filter((id) =>
                       selectedPermIds.includes(id),
                     ).length;
+                    const groupLabel = PERMISSION_GROUP_META[group]?.label;
                     return (
                       <div key={group} className="rounded-md border border-border bg-card p-2.5">
                         <div className="mb-2 flex items-center justify-between border-b border-border pb-1.5">
-                          <span className="font-mono text-xs font-semibold uppercase text-foreground">
-                            {group} ({checkedCount}/{perms.length})
+                          <span className="text-xs font-semibold text-foreground">
+                            {groupLabel ? (
+                              <>
+                                <span>{groupLabel}</span>{' '}
+                                <span className="font-mono text-[11px] font-normal text-muted-foreground">
+                                  ({group})
+                                </span>
+                              </>
+                            ) : (
+                              <span className="font-mono uppercase">{group}</span>
+                            )}{' '}
+                            <span className="text-muted-foreground">
+                              ({checkedCount}/{perms.length})
+                            </span>
                           </span>
                           <div className="flex gap-2 text-[11px]">
                             <button

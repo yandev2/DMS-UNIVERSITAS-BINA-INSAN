@@ -5,6 +5,7 @@ import {
   createPostCategorySchema,
   createPostSchema,
   moderatePostSchema,
+  PERMISSIONS,
   postListQuerySchema,
   publicPostsQuerySchema,
   updatePostCategorySchema,
@@ -98,16 +99,21 @@ export const adminPostRoutes = new Hono<{ Variables: AppVariables }>()
       return c.json(ok(updated));
     },
   )
-  .post('/:id/moderate', zValidator('json', moderatePostSchema), async (c) => {
-    const id = parsePositiveId(c.req.param('id'), 'berita');
-    const updated = await postService.moderatePost(
-      id,
-      c.req.valid('json'),
-      c.get('authUser'),
-      getClientMeta(c),
-    );
-    return c.json(ok(updated));
-  })
+  .post(
+    '/:id/moderate',
+    requirePermission(PERMISSIONS.POST_MODERATE),
+    zValidator('json', moderatePostSchema),
+    async (c) => {
+      const id = parsePositiveId(c.req.param('id'), 'berita');
+      const updated = await postService.moderatePost(
+        id,
+        c.req.valid('json'),
+        c.get('authUser'),
+        getClientMeta(c),
+      );
+      return c.json(ok(updated));
+    },
+  )
   .post('/:id/photos', requirePermission('update:post'), async (c) => {
     const id = parsePositiveId(c.req.param('id'), 'berita');
     const body = await c.req.parseBody();
@@ -139,7 +145,7 @@ export const adminPostRoutes = new Hono<{ Variables: AppVariables }>()
     );
     return c.json(ok(updated));
   })
-  .delete('/:id', async (c) => {
+  .delete('/:id', requirePermission('delete:post', PERMISSIONS.POST_MODERATE), async (c) => {
     const id = parsePositiveId(c.req.param('id'), 'berita');
     await postService.deletePost(id, c.get('authUser'), getClientMeta(c));
     return c.json(ok({ deleted: true }));

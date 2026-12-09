@@ -1,6 +1,6 @@
 import path from 'node:path';
 import dotenv from 'dotenv';
-import { and, eq, isNull } from 'drizzle-orm';
+import { and, eq, isNull, notInArray } from 'drizzle-orm';
 import { generateRandomString, hashPassword } from 'better-auth/crypto';
 import { createDb, createDbPool } from '../client.js';
 import {
@@ -77,6 +77,12 @@ export async function runSeed(): Promise<void> {
         if (row) {
           permissionIdByName.set(row.name, row.id);
         }
+      }
+
+      // Bersihkan izin lama/hantu yang sudah tidak terdaftar pada definisi RBAC aktif
+      const activePermNames = permDefs.map((d) => d.name);
+      if (activePermNames.length > 0) {
+        await tx.delete(permissions).where(notInArray(permissions.name, activePermNames));
       }
 
       // 2. Seed 12 Final Roles & Sync Role-Permission Pivot

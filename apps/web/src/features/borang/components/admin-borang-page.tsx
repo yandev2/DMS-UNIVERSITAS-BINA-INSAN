@@ -4,8 +4,10 @@ import {
   ACCREDITATION_INSTRUMENTS,
   configureAssessorAccessSchema,
   PERMISSIONS,
+  SUBTREE_LEADER_ROLES,
   type AccreditationInstrument,
   type BorangSourceType,
+  type RoleName,
 } from '@dms/shared';
 import {
   Archive,
@@ -37,6 +39,7 @@ import {
   useAccreditationCriteriaQuery,
   useUnitsQuery,
 } from '@/features/master/api';
+import { hasAnyClientPermission } from '@/lib/rbac';
 import {
   useAdminBorangListQuery,
   useAssessorConfigsQuery,
@@ -86,9 +89,18 @@ export function AdminBorangPage() {
 
   const meQuery = useCurrentUserQuery();
   const me = meQuery.data;
-  const hasGlobalScope =
-    Boolean(me?.roles.includes('super_admin')) ||
-    Boolean(me?.permissions.includes(PERMISSIONS.DOCUMENT_SCOPE_GLOBAL));
+  const hasGlobalScope = hasAnyClientPermission(me, [
+    PERMISSIONS.DOCUMENT_SCOPE_GLOBAL,
+    PERMISSIONS.DOCUMENT_QUALITY_AUDIT,
+    PERMISSIONS.LETTER_MANAGE_CENTRAL,
+  ]);
+  const canSubtree =
+    hasAnyClientPermission(me, [PERMISSIONS.DOCUMENT_SCOPE_SUBTREE]) ||
+    Boolean(me?.roles.some((r) => SUBTREE_LEADER_ROLES.includes(r as RoleName)));
+  const canRebuild = hasAnyClientPermission(me, [
+    PERMISSIONS.BORANG_CONFIGURE_ASSESSOR,
+    PERMISSIONS.DOCUMENT_SCOPE_GLOBAL,
+  ]);
 
   // Shared cascading filters: Unit (wajib 1) -> Instrumen (otomatis dari unit) -> Tahun Akademik
   const [unitId, setUnitId] = useState('');
@@ -132,9 +144,9 @@ export function AdminBorangPage() {
     return all.filter(
       (u) =>
         u.id === myUnit.id ||
-        (myPath && u.materializedPath && u.materializedPath.startsWith(myPath)),
+        (canSubtree && myPath && u.materializedPath && u.materializedPath.startsWith(`${myPath}.`)),
     );
-  }, [unitsQuery.data, hasGlobalScope, me?.unit]);
+  }, [unitsQuery.data, hasGlobalScope, canSubtree, me?.unit]);
 
   // Default unit: pilihan user -> unit milik user -> unit pertama yang dapat diakses
   const effectiveUnitId = useMemo(() => {
@@ -513,15 +525,17 @@ export function AdminBorangPage() {
         title="Bank Data Borang Akreditasi & Portal Asesor"
         description="Statistik kesiapan 9 instrumen akreditasi, agregasi bukti otomatis lintas dokumen & persuratan, serta pengelolaan jendela akses Portal Asesor Publik."
         actions={
-          <Button
-            size="sm"
-            variant="outline"
-            disabled={rebuildMutation.isPending}
-            onClick={() => void handleRebuild()}
-          >
-            <RefreshCw className={`h-4 w-4 ${rebuildMutation.isPending ? 'animate-spin' : ''}`} />
-            <span>{rebuildMutation.isPending ? 'Menyinkronkan...' : 'Sinkronkan Ulang'}</span>
-          </Button>
+          canRebuild ? (
+            <Button
+              size="sm"
+              variant="outline"
+              disabled={rebuildMutation.isPending}
+              onClick={() => void handleRebuild()}
+            >
+              <RefreshCw className={`h-4 w-4 ${rebuildMutation.isPending ? 'animate-spin' : ''}`} />
+              <span>{rebuildMutation.isPending ? 'Menyinkronkan...' : 'Sinkronkan Ulang'}</span>
+            </Button>
+          ) : null
         }
       />
 

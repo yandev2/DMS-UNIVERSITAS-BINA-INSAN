@@ -16,6 +16,7 @@ import {
   INCOMING_LETTER_STATUSES,
   LETTER_PRIORITIES,
   OUTGOING_LETTER_STATUSES,
+  PERMISSIONS,
   VISIBILITY_LEVELS,
   type AccreditationInstrument,
   type BorangSourceType,
@@ -38,6 +39,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select } from '@/components/ui/select';
 import { useCurrentUserQuery } from '@/features/auth/api';
+import { hasAnyClientPermission, hasClientPermission, isSuperAdminUser } from '@/lib/rbac';
 import {
   useAcademicYearsQuery,
   useAccreditationCriteriaQuery,
@@ -128,10 +130,71 @@ function formatBytes(bytes: number): string {
 
 export function ExportsPage() {
   const meQuery = useCurrentUserQuery();
-  const isSuper = Boolean(meQuery.data?.roles.includes('super_admin'));
+  const user = meQuery.data;
+  const isSuper = isSuperAdminUser(user);
 
-  const [moduleType, setModuleType] = useState<ExportModuleType>('documents');
-  const [format, setFormat] = useState<ExportFormat>('xlsx');
+  const canZipGlobal = hasClientPermission(user, PERMISSIONS.ARCHIVE_BULK_EXPORT_ZIP);
+  const canZipBorang =
+    canZipGlobal || hasClientPermission(user, PERMISSIONS.BORANG_DOWNLOAD_BULK_ZIP);
+  const hasUniversalExcel = hasAnyClientPermission(user, [
+    PERMISSIONS.DOCUMENT_EXPORT_EXCEL,
+    PERMISSIONS.ARCHIVE_BULK_EXPORT_ZIP,
+  ]);
+
+  const availableModules = useMemo(
+    () =>
+      MODULE_OPTIONS.filter((opt) => {
+        if (isSuper || hasUniversalExcel) return true;
+        if (opt.value === 'documents') {
+          return hasClientPermission(user, PERMISSIONS.DOCUMENT_EXPORT_EXCEL);
+        }
+        if (opt.value === 'incoming_letters') {
+          return hasClientPermission(user, PERMISSIONS.INCOMING_LETTER_EXPORT_EXCEL);
+        }
+        if (opt.value === 'outgoing_letters') {
+          return hasClientPermission(user, PERMISSIONS.OUTGOING_LETTER_EXPORT_EXCEL);
+        }
+        if (opt.value === 'borang') {
+          return (
+            hasClientPermission(user, PERMISSIONS.BORANG_EXPORT_EXCEL) ||
+            hasClientPermission(user, PERMISSIONS.BORANG_DOWNLOAD_BULK_ZIP)
+          );
+        }
+        return false;
+      }),
+    [user, isSuper, hasUniversalExcel],
+  );
+
+  const [selectedModule, setSelectedModule] = useState<ExportModuleType>('documents');
+  const moduleType: ExportModuleType = availableModules.some((m) => m.value === selectedModule)
+    ? selectedModule
+    : (availableModules[0]?.value ?? 'documents');
+
+  const canExcelSelected = useMemo(() => {
+    if (isSuper || hasUniversalExcel) return true;
+    if (moduleType === 'incoming_letters') {
+      return hasClientPermission(user, PERMISSIONS.INCOMING_LETTER_EXPORT_EXCEL);
+    }
+    if (moduleType === 'outgoing_letters') {
+      return hasClientPermission(user, PERMISSIONS.OUTGOING_LETTER_EXPORT_EXCEL);
+    }
+    if (moduleType === 'borang') {
+      return hasClientPermission(user, PERMISSIONS.BORANG_EXPORT_EXCEL);
+    }
+    return hasClientPermission(user, PERMISSIONS.DOCUMENT_EXPORT_EXCEL);
+  }, [user, isSuper, hasUniversalExcel, moduleType]);
+
+  const canZipSelected = moduleType === 'borang' ? canZipBorang : canZipGlobal;
+
+  const [selectedFormat, setSelectedFormat] = useState<ExportFormat>('xlsx');
+  const format: ExportFormat =
+    selectedFormat === 'zip' && canZipSelected
+      ? 'zip'
+      : selectedFormat === 'xlsx' && canExcelSelected
+        ? 'xlsx'
+        : canExcelSelected
+          ? 'xlsx'
+          : 'zip';
 
   // Dynamic filters synced per selected module
   const [q, setQ] = useState('');
@@ -234,7 +297,7 @@ export function ExportsPage() {
   };
 
   const handleModuleChange = (nextModule: ExportModuleType) => {
-    setModuleType(nextModule);
+    setSelectedModule(nextModule);
     resetModuleFilters();
   };
 
@@ -480,7 +543,7 @@ export function ExportsPage() {
                   value={moduleType}
                   onChange={(e) => handleModuleChange(e.target.value as ExportModuleType)}
                 >
-                  {MODULE_OPTIONS.map((m) => (
+                  {(availableModules.length > 0 ? availableModules : MODULE_OPTIONS).map((m) => (
                     <option key={m.value} value={m.value}>
                       {m.label}
                     </option>
@@ -496,8 +559,9 @@ export function ExportsPage() {
                 <div className="grid grid-cols-2 gap-2">
                   <button
                     type="button"
-                    onClick={() => setFormat('xlsx')}
-                    className={`flex items-center gap-2 rounded-md border p-2.5 text-left text-xs transition-colors ${
+                    disabled={!canExcelSelected}
+                    onClick={() => setSelectedFormat('xlsx')}
+                    className={`flex items-center gap-2 rounded-md border p-2.5 text-left text-xs transition-colors disabled:cursor-not-allowed disabled:opacity-45 ${
                       format === 'xlsx'
                         ? 'border-primary bg-primary/10 text-foreground'
                         : 'border-border bg-background text-muted-foreground hover:bg-accent'
@@ -511,8 +575,9 @@ export function ExportsPage() {
                   </button>
                   <button
                     type="button"
-                    onClick={() => setFormat('zip')}
-                    className={`flex items-center gap-2 rounded-md border p-2.5 text-left text-xs transition-colors ${
+                    disabled={!canZipSelected}
+                    onClick={() => setSelectedFormat('zip')}
+                    className={`flex items-center gap-2 rounded-md border p-2.5 text-left text-xs transition-colors disabled:cursor-not-allowed disabled:opacity-45 ${
                       format === 'zip'
                         ? 'border-primary bg-primary/10 text-foreground'
                         : 'border-border bg-background text-muted-foreground hover:bg-accent'

@@ -19,6 +19,7 @@ import {
   users,
 } from '@dms/db/schema';
 import {
+  EXPORT_CENTER_PERMISSIONS,
   PERMISSIONS,
   sanitizeSpreadsheetCell,
   type CreateBulkExportInput,
@@ -40,6 +41,7 @@ import {
 } from '../../core/files/storage.js';
 import { logger } from '../../core/logger.js';
 import {
+  hasAnyPermission,
   hasPermission,
   isSubtreeLeader,
   isSuperAdmin,
@@ -68,16 +70,10 @@ export const SYNC_ZIP_FILE_THRESHOLD = 30;
 export const BULK_EXPORT_TTL_MS = 24 * 60 * 60 * 1000; // 24 jam
 
 function assertCanAccessExportCenter(actor: AuthUserContext): void {
-  if (
-    isSuperAdmin(actor) ||
-    hasPermission(actor, PERMISSIONS.ARCHIVE_BULK_EXPORT_ZIP) ||
-    hasPermission(actor, PERMISSIONS.DOCUMENT_EXPORT_EXCEL)
-  ) {
+  if (hasAnyPermission(actor, EXPORT_CENTER_PERMISSIONS)) {
     return;
   }
-  throw new ForbiddenError(
-    'Halaman Ekspor & Unduh Massal hanya untuk Super Admin atau Staf Pusat Data.',
-  );
+  throw new ForbiddenError('Anda tidak memiliki izin mengakses halaman Ekspor & Unduh Massal.');
 }
 
 function assertExportPermission(

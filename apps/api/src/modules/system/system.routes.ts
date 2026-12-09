@@ -4,12 +4,13 @@ import {
   auditLogQuerySchema,
   backupScheduleSchema,
   createBackupSchema,
+  PERMISSIONS,
   restoreBackupSchema,
 } from '@dms/shared';
 import { getClientMeta, requireAuth, type AppVariables } from '../../core/auth/middleware.js';
 import { ForbiddenError } from '../../core/errors/app-error.js';
 import { ok } from '../../core/http/response.js';
-import { isSuperAdmin } from '../../core/policy/access-policy.js';
+import { hasAnyPermission } from '../../core/policy/access-policy.js';
 import { verifyInternalWorkerToken } from '../../core/security/crypto-keys.js';
 import * as schedulerService from './scheduler.service.js';
 import * as systemService from './system.service.js';
@@ -95,8 +96,13 @@ export const systemRoutes = new Hono<{ Variables: AppVariables }>()
     return c.json(ok(res));
   })
   .post('/scheduler/run/:jobName', async (c) => {
-    if (!isSuperAdmin(c.get('authUser'))) {
-      throw new ForbiddenError('Hanya Super Admin yang dapat memicu scheduler secara manual.');
+    if (
+      !hasAnyPermission(c.get('authUser'), [
+        PERMISSIONS.SYSTEM_HEALTH_VIEW,
+        PERMISSIONS.SYSTEM_BACKUP_MANAGE,
+      ])
+    ) {
+      throw new ForbiddenError('Anda tidak memiliki izin memicu scheduler sistem secara manual.');
     }
     const jobName = c.req.param('jobName');
     if (jobName === 'expiry-reminders') {

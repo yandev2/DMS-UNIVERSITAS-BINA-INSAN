@@ -7,7 +7,9 @@ import PizZip from 'pizzip';
 import { and, count, desc, eq, gte, ilike, isNull, lte, or, sql, type SQL } from 'drizzle-orm';
 import { accounts, activityLog, notifications, sessions, settings, users } from '@dms/db/schema';
 import {
+  AUDIT_LOG_PERMISSIONS,
   backupScheduleSchema,
+  PERMISSIONS,
   type AuditLogQuery,
   type BackupScheduleConfig,
   type CreateBackupInput,
@@ -41,7 +43,11 @@ import {
 } from '../../core/files/storage.js';
 import { checkLibreOfficeAvailable } from '../../core/pdf-docx/docx-processor.js';
 import { logger } from '../../core/logger.js';
-import { isSuperAdmin, type AuthUserContext } from '../../core/policy/access-policy.js';
+import {
+  hasAnyPermission,
+  hasPermission,
+  type AuthUserContext,
+} from '../../core/policy/access-policy.js';
 import {
   enqueueSystemBackupJob,
   enqueueSystemRestoreJob,
@@ -96,8 +102,8 @@ async function setBackupJobStatus(next: SystemBackupJobStatus): Promise<void> {
 
 // ======================== AUDIT TRAIL FORENSIK (APPEND-ONLY) ========================
 export async function listAuditLogs(actor: AuthUserContext, query: AuditLogQuery) {
-  if (!isSuperAdmin(actor)) {
-    throw new ForbiddenError('Halaman Audit Log hanya dapat diakses oleh Super Admin.');
+  if (!hasAnyPermission(actor, AUDIT_LOG_PERMISSIONS)) {
+    throw new ForbiddenError('Anda tidak memiliki izin mengakses Riwayat Aktivitas (Audit Log).');
   }
 
   const conditions: SQL[] = [];
@@ -173,8 +179,8 @@ async function measureDirStats(disk: ManagedStorageDisk): Promise<{
 }
 
 export async function getSystemHealth(actor: AuthUserContext) {
-  if (!isSuperAdmin(actor)) {
-    throw new ForbiddenError('Halaman Kesehatan Sistem hanya dapat diakses oleh Super Admin.');
+  if (!hasPermission(actor, PERMISSIONS.SYSTEM_HEALTH_VIEW)) {
+    throw new ForbiddenError('Anda tidak memiliki izin melihat Kesehatan Sistem.');
   }
 
   const dbStart = performance.now();
@@ -286,8 +292,8 @@ export async function getSystemHealth(actor: AuthUserContext) {
 
 // ======================== BACKUP & RESTORE ATOMIK ========================
 function assertBackupManage(actor: AuthUserContext) {
-  if (!isSuperAdmin(actor)) {
-    throw new ForbiddenError('Halaman Backup Data hanya dapat diakses oleh Super Admin.');
+  if (!hasPermission(actor, PERMISSIONS.SYSTEM_BACKUP_MANAGE)) {
+    throw new ForbiddenError('Anda tidak memiliki izin mengelola Backup Sistem.');
   }
 }
 
@@ -348,7 +354,11 @@ export async function updateBackupSchedule(
 }
 
 export async function listBackups(actor: AuthUserContext) {
-  assertBackupManage(actor);
+  if (
+    !hasAnyPermission(actor, [PERMISSIONS.SYSTEM_BACKUP_MANAGE, PERMISSIONS.SYSTEM_BACKUP_RESTORE])
+  ) {
+    throw new ForbiddenError('Anda tidak memiliki izin melihat daftar arsip backup.');
+  }
 
   const files = await listStorageRootFiles('backups', '.zip');
   const items = files.map((f) => ({
@@ -716,8 +726,8 @@ export async function restoreBackupArchive(
   actor: AuthUserContext,
   meta: ClientMeta,
 ) {
-  if (!isSuperAdmin(actor)) {
-    throw new ForbiddenError('Hanya Super Admin yang berwenang melakukan Restore database.');
+  if (!hasPermission(actor, PERMISSIONS.SYSTEM_BACKUP_RESTORE)) {
+    throw new ForbiddenError('Anda tidak memiliki izin melakukan Restore database.');
   }
 
   const currentJob = await getBackupJobStatus();

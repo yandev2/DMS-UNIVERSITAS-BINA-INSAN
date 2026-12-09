@@ -4,8 +4,10 @@ import { z } from 'zod';
 import {
   bulkIssueResearchPermitSchema,
   issueResearchPermitSchema,
-  PERMISSIONS,
   rejectResearchPermitSchema,
+  RESEARCH_PERMIT_DELETE_PERMISSIONS,
+  RESEARCH_PERMIT_MANAGE_PERMISSIONS,
+  RESEARCH_PERMIT_VIEW_PERMISSIONS,
   researchPermitListQuerySchema,
   submitPublicResearchPermitSchema,
   trackResearchPermitQuerySchema,
@@ -71,7 +73,7 @@ export const adminResearchPermitRoutes = new Hono<{ Variables: AppVariables }>()
   .use('*', requireAuth)
   .get(
     '/',
-    requirePermission(PERMISSIONS.LETTER_MANAGE_CENTRAL),
+    requirePermission(...RESEARCH_PERMIT_VIEW_PERMISSIONS),
     zValidator('query', researchPermitListQuerySchema),
     async (c) => {
       const result = await permitService.listResearchPermitRequests(
@@ -83,7 +85,7 @@ export const adminResearchPermitRoutes = new Hono<{ Variables: AppVariables }>()
   )
   .post(
     '/:id/issue',
-    requirePermission(PERMISSIONS.LETTER_MANAGE_CENTRAL),
+    requirePermission(...RESEARCH_PERMIT_MANAGE_PERMISSIONS),
     zValidator('json', issueResearchPermitSchema),
     async (c) => {
       const id = parsePositiveId(c.req.param('id'), 'permohonan');
@@ -97,7 +99,7 @@ export const adminResearchPermitRoutes = new Hono<{ Variables: AppVariables }>()
   )
   .post(
     '/bulk-issue',
-    requirePermission(PERMISSIONS.LETTER_MANAGE_CENTRAL),
+    requirePermission(...RESEARCH_PERMIT_MANAGE_PERMISSIONS),
     zValidator('json', bulkIssueResearchPermitSchema),
     async (c) => {
       const result = await permitService.issueBulkResearchPermits(
@@ -109,7 +111,7 @@ export const adminResearchPermitRoutes = new Hono<{ Variables: AppVariables }>()
   )
   .post(
     '/:id/reject',
-    requirePermission(PERMISSIONS.LETTER_MANAGE_CENTRAL),
+    requirePermission(...RESEARCH_PERMIT_MANAGE_PERMISSIONS),
     zValidator('json', rejectResearchPermitSchema),
     async (c) => {
       const id = parsePositiveId(c.req.param('id'), 'permohonan');
@@ -122,34 +124,38 @@ export const adminResearchPermitRoutes = new Hono<{ Variables: AppVariables }>()
       return c.json(ok({ rejected: true }));
     },
   )
-  .delete('/:id', requirePermission(PERMISSIONS.LETTER_MANAGE_CENTRAL), async (c) => {
+  .delete('/:id', requirePermission(...RESEARCH_PERMIT_DELETE_PERMISSIONS), async (c) => {
     const id = parsePositiveId(c.req.param('id'), 'permohonan');
     await permitService.deleteResearchPermitRequest(id, c.get('authUser'), getClientMeta(c));
     return c.json(ok({ deleted: true }));
   })
-  .get('/templates', requirePermission(PERMISSIONS.LETTER_MANAGE_CENTRAL), async (c) => {
+  .get('/templates', requirePermission(...RESEARCH_PERMIT_VIEW_PERMISSIONS), async (c) => {
     const items = await permitService.listUnitTemplates(c.get('authUser'));
     return c.json(ok(items));
   })
-  .post('/templates/:unitId', requirePermission(PERMISSIONS.LETTER_MANAGE_CENTRAL), async (c) => {
-    const unitId = parsePositiveId(c.req.param('unitId'), 'unit');
-    const body = await c.req.parseBody();
-    const rawFile = body['file'];
-    if (!(rawFile instanceof File) || rawFile.size === 0) {
-      throw new BadRequestError('Berkas template .docx wajib diunggah.');
-    }
-    const buffer = Buffer.from(await rawFile.arrayBuffer());
-    const updated = await permitService.uploadUnitTemplate(
-      unitId,
-      { buffer, fileName: rawFile.name },
-      c.get('authUser'),
-      getClientMeta(c),
-    );
-    return c.json(ok(updated));
-  })
+  .post(
+    '/templates/:unitId',
+    requirePermission(...RESEARCH_PERMIT_MANAGE_PERMISSIONS),
+    async (c) => {
+      const unitId = parsePositiveId(c.req.param('unitId'), 'unit');
+      const body = await c.req.parseBody();
+      const rawFile = body['file'];
+      if (!(rawFile instanceof File) || rawFile.size === 0) {
+        throw new BadRequestError('Berkas template .docx wajib diunggah.');
+      }
+      const buffer = Buffer.from(await rawFile.arrayBuffer());
+      const updated = await permitService.uploadUnitTemplate(
+        unitId,
+        { buffer, fileName: rawFile.name },
+        c.get('authUser'),
+        getClientMeta(c),
+      );
+      return c.json(ok(updated));
+    },
+  )
   .get(
     '/templates/:unitId/download',
-    requirePermission(PERMISSIONS.LETTER_MANAGE_CENTRAL),
+    requirePermission(...RESEARCH_PERMIT_VIEW_PERMISSIONS),
     async (c) => {
       const unitId = parsePositiveId(c.req.param('unitId'), 'unit');
       const file = await permitService.downloadUnitTemplate(unitId, c.get('authUser'));
@@ -162,11 +168,15 @@ export const adminResearchPermitRoutes = new Hono<{ Variables: AppVariables }>()
       });
     },
   )
-  .delete('/templates/:unitId', requirePermission(PERMISSIONS.LETTER_MANAGE_CENTRAL), async (c) => {
-    const unitId = parsePositiveId(c.req.param('unitId'), 'unit');
-    await permitService.deleteUnitTemplate(unitId, c.get('authUser'), getClientMeta(c));
-    return c.json(ok({ deleted: true }));
-  });
+  .delete(
+    '/templates/:unitId',
+    requirePermission(...RESEARCH_PERMIT_MANAGE_PERMISSIONS),
+    async (c) => {
+      const unitId = parsePositiveId(c.req.param('unitId'), 'unit');
+      await permitService.deleteUnitTemplate(unitId, c.get('authUser'), getClientMeta(c));
+      return c.json(ok({ deleted: true }));
+    },
+  );
 
 export const internalResearchPermitRoutes = new Hono().post(
   '/process',

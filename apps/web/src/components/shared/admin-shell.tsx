@@ -1,4 +1,12 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
+import {
+  AUDIT_LOG_PERMISSIONS,
+  BORANG_VIEW_PERMISSIONS,
+  EXPORT_CENTER_PERMISSIONS,
+  PERMISSIONS,
+  RESEARCH_PERMIT_VIEW_PERMISSIONS,
+  SYSTEM_MAINTENANCE_PERMISSIONS,
+} from '@dms/shared';
 import { Link, useNavigate, useRouterState } from '@tanstack/react-router';
 import {
   Archive,
@@ -59,17 +67,53 @@ const NAV_GROUPS: readonly NavGroup[] = [
     id: 'arsip-persuratan',
     label: 'Arsip & Persuratan',
     items: [
-      { label: 'E-Arsip Dokumen', to: '/admin/documents', icon: FileText },
-      { label: 'Surat Masuk & Keluar', to: '/admin/letters', icon: Mail },
-      { label: 'Izin Penelitian', to: '/admin/research-permits', icon: FileCheck2 },
+      {
+        label: 'E-Arsip Dokumen',
+        to: '/admin/documents',
+        icon: FileText,
+        requiredPermissions: ['view_any:document', 'view:document'],
+      },
+      {
+        label: 'Surat Masuk & Keluar',
+        to: '/admin/letters',
+        icon: Mail,
+        requiredPermissions: [
+          'view_any:incoming_letter',
+          'view:incoming_letter',
+          'view_any:outgoing_letter',
+          'view:outgoing_letter',
+          PERMISSIONS.LETTER_MANAGE_CENTRAL,
+        ],
+      },
+      {
+        label: 'Izin Penelitian',
+        to: '/admin/research-permits',
+        icon: FileCheck2,
+        requiredPermissions: RESEARCH_PERMIT_VIEW_PERMISSIONS,
+      },
     ],
   },
   {
     id: 'akreditasi-publikasi',
     label: 'Akreditasi & Publikasi',
     items: [
-      { label: 'Bank Data Borang', to: '/admin/borang', icon: Archive },
-      { label: 'Berita & Informasi', to: '/admin/posts', icon: Newspaper },
+      {
+        label: 'Bank Data Borang',
+        to: '/admin/borang',
+        icon: Archive,
+        requiredPermissions: BORANG_VIEW_PERMISSIONS,
+      },
+      {
+        label: 'Berita & Informasi',
+        to: '/admin/posts',
+        icon: Newspaper,
+        requiredPermissions: [
+          'view_any:post',
+          'view:post',
+          PERMISSIONS.POST_MODERATE,
+          PERMISSIONS.CMS_MANAGE_LANDING_PAGE,
+        ],
+      },
     ],
   },
   {
@@ -116,10 +160,20 @@ const NAV_GROUPS: readonly NavGroup[] = [
         label: 'Ekspor & Unduh Massal',
         to: '/admin/exports',
         icon: Download,
-        requiredPermissions: ['document.export_excel', 'archive.bulk_export_zip'],
+        requiredPermissions: EXPORT_CENTER_PERMISSIONS,
       },
-      { label: 'Riwayat Aktivitas', to: '/admin/audit-logs', icon: History, superAdminOnly: true },
-      { label: 'Sistem & Backup', to: '/admin/system', icon: Server, superAdminOnly: true },
+      {
+        label: 'Riwayat Aktivitas',
+        to: '/admin/audit-logs',
+        icon: History,
+        requiredPermissions: AUDIT_LOG_PERMISSIONS,
+      },
+      {
+        label: 'Sistem & Backup',
+        to: '/admin/system',
+        icon: Server,
+        requiredPermissions: SYSTEM_MAINTENANCE_PERMISSIONS,
+      },
     ],
   },
 ];

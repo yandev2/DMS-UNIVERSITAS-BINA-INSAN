@@ -22,11 +22,18 @@ import {
   units,
   userShortcuts,
 } from '@dms/db/schema';
-import { PERMISSIONS, SUBTREE_LEADER_ROLES, type DashboardQuery } from '@dms/shared';
+import {
+  PERMISSIONS,
+  RESEARCH_PERMIT_MANAGE_PERMISSIONS,
+  RESEARCH_PERMIT_VIEW_PERMISSIONS,
+  type DashboardQuery,
+} from '@dms/shared';
 import { cacheClient } from '../../core/cache/cache-client.js';
 import { db } from '../../core/db.js';
 import {
+  hasAnyPermission,
   hasPermission,
+  isSubtreeLeader,
   isSuperAdmin,
   type AuthUserContext,
 } from '../../core/policy/access-policy.js';
@@ -51,9 +58,9 @@ function buildUnitScopeSqlForTable(
   if (isSuperAdmin(actor) || hasPermission(actor, PERMISSIONS.DOCUMENT_SCOPE_GLOBAL)) {
     return undefined;
   }
-  const isSubtree = actor.roles.some((r) => SUBTREE_LEADER_ROLES.includes(r));
-  if (isSubtree && actor.unitMaterializedPath) {
-    return sql`${units.materializedPath} LIKE ${`${actor.unitMaterializedPath}%`}`;
+  if (isSubtreeLeader(actor) && actor.unitMaterializedPath) {
+    const prefix = actor.unitMaterializedPath;
+    return sql`(${units.materializedPath} = ${prefix} OR ${units.materializedPath} LIKE ${`${prefix}.%`})`;
   }
   if (actor.unitId !== null) {
     return eq(unitIdCol, actor.unitId);
@@ -68,6 +75,10 @@ export async function getTwoZoneDashboard(actor: AuthUserContext, query: Dashboa
 
   // ======================== ZONA ATAS: REAL-TIME OPERATIONAL ========================
   const isCentralLetters = canManageCentralLetters(actor);
+  const canViewResearchPermitQueue = hasAnyPermission(actor, [
+    ...RESEARCH_PERMIT_VIEW_PERMISSIONS,
+    ...RESEARCH_PERMIT_MANAGE_PERMISSIONS,
+  ]);
   const todayIso = now.toISOString().slice(0, 10);
   const in30DaysIso = new Date(now.getTime() + 30 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
   const docScopeSql = buildUnitScopeSqlForTable(actor, documents.unitId);
@@ -121,7 +132,7 @@ export async function getTwoZoneDashboard(actor: AuthUserContext, query: Dashboa
           )
       : Promise.resolve([{ total: 0 }]),
 
-    isCentralLetters
+    canViewResearchPermitQueue
       ? db
           .select({ total: count() })
           .from(researchPermitRequests)

@@ -25,7 +25,6 @@ import {
 } from '@dms/db/schema';
 import {
   PERMISSIONS,
-  SUBTREE_LEADER_ROLES,
   type CreatePostCategoryInput,
   type CreatePostInput,
   type ModeratePostInput,
@@ -61,6 +60,7 @@ import {
 import { createStreamingZipWebStream } from '../../core/media/zip-stream.js';
 import {
   hasPermission,
+  isSubtreeLeader,
   isSuperAdmin,
   isUnitInCommandScope,
   type AuthUserContext,
@@ -254,9 +254,11 @@ function buildAdminPostScopeSql(actor: AuthUserContext): SQL | undefined {
   }
 
   const branches: SQL[] = [eq(posts.authorId, actor.id)];
-  const isSubtreeLeader = actor.roles.some((r) => SUBTREE_LEADER_ROLES.includes(r));
-  if (isSubtreeLeader && actor.unitMaterializedPath) {
-    branches.push(sql`${units.materializedPath} LIKE ${`${actor.unitMaterializedPath}%`}`);
+  if (isSubtreeLeader(actor) && actor.unitMaterializedPath) {
+    const prefix = actor.unitMaterializedPath;
+    branches.push(
+      sql`(${units.materializedPath} = ${prefix} OR ${units.materializedPath} LIKE ${`${prefix}.%`})`,
+    );
   } else if (actor.unitId !== null) {
     branches.push(eq(posts.unitId, actor.unitId));
   }

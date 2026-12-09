@@ -21,7 +21,11 @@ import {
   posts,
   units,
 } from '@dms/db/schema';
-import type { PublicDocumentsQuery, UpdateLandingPageSettingsInput } from '@dms/shared';
+import {
+  PERMISSIONS,
+  type PublicDocumentsQuery,
+  type UpdateLandingPageSettingsInput,
+} from '@dms/shared';
 import { recordAuditLog } from '../../core/audit/audit-logger.js';
 import type { ClientMeta } from '../../core/auth/middleware.js';
 import { db } from '../../core/db.js';
@@ -31,7 +35,7 @@ import {
   compressImageToWebpLadder,
   validateImageBuffer,
 } from '../../core/media/image-compressor.js';
-import { isSuperAdmin, type AuthUserContext } from '../../core/policy/access-policy.js';
+import { hasPermission, type AuthUserContext } from '../../core/policy/access-policy.js';
 import { evaluateAssessorWindow } from '../borang/assessor-portal.service.js';
 import { getTodayDateWib, isAccreditationPubliclyVisible } from './accreditation-visibility.js';
 
@@ -72,8 +76,8 @@ export async function updateLandingPageSettings(
   actor: AuthUserContext,
   meta: ClientMeta,
 ) {
-  if (!isSuperAdmin(actor)) {
-    throw new ForbiddenError('Halaman CMS hanya dapat diakses oleh Super Admin.');
+  if (!hasPermission(actor, PERMISSIONS.CMS_MANAGE_LANDING_PAGE)) {
+    throw new ForbiddenError('Anda tidak memiliki izin mengelola CMS Landing Page.');
   }
 
   const current = await getOrCreateLandingPageSettings();
@@ -111,8 +115,8 @@ export async function uploadLandingAsset(
   actor: AuthUserContext,
   meta: ClientMeta,
 ) {
-  if (!isSuperAdmin(actor)) {
-    throw new ForbiddenError('Halaman CMS hanya dapat diakses oleh Super Admin.');
+  if (!hasPermission(actor, PERMISSIONS.CMS_MANAGE_LANDING_PAGE)) {
+    throw new ForbiddenError('Anda tidak memiliki izin mengelola CMS Landing Page.');
   }
 
   await validateImageBuffer(file.buffer, file.fileName);

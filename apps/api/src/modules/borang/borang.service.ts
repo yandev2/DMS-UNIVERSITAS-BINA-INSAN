@@ -9,7 +9,6 @@ import {
 } from '@dms/db/schema';
 import {
   PERMISSIONS,
-  SUBTREE_LEADER_ROLES,
   type BorangListQuery,
   type BorangSourceType,
   type BorangStatsQuery,
@@ -22,6 +21,7 @@ import { ForbiddenError, NotFoundError } from '../../core/errors/app-error.js';
 import { readStorageFile, type ManagedStorageDisk } from '../../core/files/storage.js';
 import {
   hasPermission,
+  isSubtreeLeader,
   isSuperAdmin,
   isUnitInCommandScope,
   type AuthUserContext,
@@ -34,6 +34,7 @@ function hasGlobalBorangScope(actor: AuthUserContext): boolean {
   return (
     isSuperAdmin(actor) ||
     hasPermission(actor, PERMISSIONS.DOCUMENT_SCOPE_GLOBAL) ||
+    hasPermission(actor, PERMISSIONS.DOCUMENT_QUALITY_AUDIT) ||
     hasPermission(actor, PERMISSIONS.LETTER_MANAGE_CENTRAL)
   );
 }
@@ -41,9 +42,9 @@ function hasGlobalBorangScope(actor: AuthUserContext): boolean {
 function buildBorangUnitScopeSql(actor: AuthUserContext): SQL | undefined {
   if (hasGlobalBorangScope(actor)) return undefined;
 
-  const isSubtreeLeader = actor.roles.some((r) => SUBTREE_LEADER_ROLES.includes(r));
-  if (isSubtreeLeader && actor.unitMaterializedPath) {
-    return sql`${units.materializedPath} LIKE ${`${actor.unitMaterializedPath}%`}`;
+  if (isSubtreeLeader(actor) && actor.unitMaterializedPath) {
+    const prefix = actor.unitMaterializedPath;
+    return sql`(${units.materializedPath} = ${prefix} OR ${units.materializedPath} LIKE ${`${prefix}.%`})`;
   }
   if (actor.unitId !== null) {
     return eq(units.id, actor.unitId);

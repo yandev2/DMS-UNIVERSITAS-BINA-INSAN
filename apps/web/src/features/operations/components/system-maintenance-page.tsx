@@ -14,7 +14,7 @@ import {
   ShieldAlert,
   Trash2,
 } from 'lucide-react';
-import type { BackupScheduleConfig } from '@dms/shared';
+import { PERMISSIONS, type BackupScheduleConfig } from '@dms/shared';
 import { AutoAlert } from '@/components/shared/auto-alert';
 import { ConfirmDialog } from '@/components/shared/confirm-dialog';
 import { FormDialog } from '@/components/shared/form-dialog';
@@ -31,6 +31,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select } from '@/components/ui/select';
+import { useCurrentUserQuery } from '@/features/auth/api';
 import {
   getBackupDownloadUrl,
   useBackupsQuery,
@@ -42,6 +43,7 @@ import {
   useUpdateBackupScheduleMutation,
   type BackupArchiveItem,
 } from '@/features/operations/api';
+import { hasAnyClientPermission, hasClientPermission } from '@/lib/rbac';
 
 function formatBytes(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;
@@ -140,7 +142,26 @@ function AtomicRestoreDialog({ fileName, isLoading, onClose, onConfirm }: Restor
 }
 
 export function SystemMaintenancePage() {
-  const [activeTab, setActiveTab] = useState<'health' | 'backup'>('health');
+  const meQuery = useCurrentUserQuery();
+  const user = meQuery.data;
+  const canViewHealth = hasClientPermission(user, PERMISSIONS.SYSTEM_HEALTH_VIEW);
+  const canManageBackup = hasClientPermission(user, PERMISSIONS.SYSTEM_BACKUP_MANAGE);
+  const canRestoreBackup = hasClientPermission(user, PERMISSIONS.SYSTEM_BACKUP_RESTORE);
+  const canViewBackupTab = canManageBackup || canRestoreBackup;
+  const canRunScheduler = hasAnyClientPermission(user, [
+    PERMISSIONS.SYSTEM_HEALTH_VIEW,
+    PERMISSIONS.SYSTEM_BACKUP_MANAGE,
+  ]);
+
+  const [tabOverride, setTabOverride] = useState<'health' | 'backup' | null>(null);
+  const activeTab: 'health' | 'backup' =
+    tabOverride === 'health' && canViewHealth
+      ? 'health'
+      : tabOverride === 'backup' && canViewBackupTab
+        ? 'backup'
+        : canViewHealth
+          ? 'health'
+          : 'backup';
   const [feedback, setFeedback] = useState<{ type: 'success' | 'error'; text: string } | null>(
     null,
   );
@@ -315,6 +336,7 @@ export function SystemMaintenancePage() {
                 label: 'Unduh arsip backup',
                 icon: Download,
                 tone: 'primary',
+                hidden: !canManageBackup,
                 href: getBackupDownloadUrl(row.original.fileName),
               },
               {
@@ -322,6 +344,7 @@ export function SystemMaintenancePage() {
                 label: 'Restore Atomik',
                 icon: RotateCcw,
                 tone: 'warning',
+                hidden: !canRestoreBackup,
                 disabled: isJobProcessing,
                 onClick: () => setRestoreTarget(row.original.fileName),
               },
@@ -330,6 +353,7 @@ export function SystemMaintenancePage() {
                 label: `Hapus ${row.original.fileName}`,
                 icon: Trash2,
                 tone: 'danger',
+                hidden: !canManageBackup,
                 disabled: isJobProcessing,
                 onClick: () => setDeleteTarget(row.original.fileName),
               },
@@ -338,8 +362,17 @@ export function SystemMaintenancePage() {
         ),
       },
     ],
-    [isJobProcessing],
+    [canManageBackup, canRestoreBackup, isJobProcessing],
   );
+
+  const tabItems = [
+    ...(canViewHealth
+      ? [{ id: 'health' as const, label: 'Health & Scheduler', icon: Activity }]
+      : []),
+    ...(canViewBackupTab
+      ? [{ id: 'backup' as const, label: 'Backup & Restore', icon: Database }]
+      : []),
+  ];
 
   return (
     <div className="space-y-6">
@@ -347,15 +380,14 @@ export function SystemMaintenancePage() {
         title="Kesehatan Sistem, Scheduler & Backup Atomik"
         description="Pemantauan runtime API, database PostgreSQL, Cache/Valkey, LibreOffice, jadwal BullMQ WIB, serta cadangan & pemulihan atomik."
         actions={
-          <SegmentedTabs<'health' | 'backup'>
-            ariaLabel="Tab Kesehatan Sistem dan Backup"
-            value={activeTab}
-            onChange={setActiveTab}
-            items={[
-              { id: 'health', label: 'Health & Scheduler', icon: Activity },
-              { id: 'backup', label: 'Backup & Restore', icon: Database },
-            ]}
-          />
+          tabItems.length > 0 ? (
+            <SegmentedTabs<'health' | 'backup'>
+              ariaLabel="Tab Kesehatan Sistem dan Backup"
+              value={activeTab}
+              onChange={setTabOverride}
+              items={tabItems}
+            />
+          ) : null
         }
       />
 
@@ -834,7 +866,7 @@ export function SystemMaintenancePage() {
                           size="sm"
                           variant="outline"
                           className="shrink-0 gap-1"
-                          disabled={triggerSchedulerMutation.isPending}
+                          disabled={!canRunScheduler || triggerSchedulerMutation.isPending}
                           onClick={() => void handleRunScheduler(job.id)}
                         >
                           <Play className="h-3.5 w-3.5" />
@@ -850,135 +882,137 @@ export function SystemMaintenancePage() {
         </div>
       ) : (
         <div className="grid gap-6 lg:grid-cols-12">
-          <div className="space-y-4 lg:col-span-5">
-            <Card>
-              <CardHeader>
-                <CardTitle>Buat Backup Manual Sekarang</CardTitle>
-                <CardDescription>
-                  Menghasilkan arsip ZIP berisi dump SQL PostgreSQL + manifest SHA-256.
-                </CardDescription>
-              </CardHeader>
-              <CardContent className="flex flex-wrap gap-2">
-                <Button
-                  disabled={createBackupMutation.isPending || isJobProcessing}
-                  onClick={() => void handleCreateBackup('db_only')}
-                >
-                  {createBackupMutation.isPending || isBackupProcessing
-                    ? 'Memproses...'
-                    : 'Backup Database (DB Only)'}
-                </Button>
-                <Button
-                  variant="outline"
-                  disabled={createBackupMutation.isPending || isJobProcessing}
-                  onClick={() => void handleCreateBackup('full')}
-                >
-                  {createBackupMutation.isPending || isBackupProcessing
-                    ? 'Memproses...'
-                    : 'Full Backup (DB + Storage)'}
-                </Button>
-              </CardContent>
-            </Card>
-
-            <Card>
-              <CardHeader>
-                <CardTitle>Jadwal Backup Otomatis</CardTitle>
-                <CardDescription>
-                  Disimpan di tabel <code>settings</code> dan dievaluasi tiap jam oleh worker.
-                </CardDescription>
-              </CardHeader>
-              <CardContent>
-                <form onSubmit={(e) => void handleSaveSchedule(e)} className="space-y-3">
-                  <label className="flex items-center gap-2 text-xs font-medium">
-                    <input
-                      type="checkbox"
-                      checked={effectiveSchedule.enabled}
-                      onChange={(e) =>
-                        setScheduleDraft({ ...effectiveSchedule, enabled: e.target.checked })
-                      }
-                    />
-                    Aktifkan Backup Terjadwal Otomatis
-                  </label>
-
-                  <div className="grid grid-cols-2 gap-3">
-                    <div className="space-y-1">
-                      <Label htmlFor="bk-freq">Frekuensi</Label>
-                      <Select
-                        id="bk-freq"
-                        value={effectiveSchedule.frequency}
-                        onChange={(e) =>
-                          setScheduleDraft({
-                            ...effectiveSchedule,
-                            frequency: e.target.value as 'daily' | 'weekly',
-                          })
-                        }
-                      >
-                        <option value="daily">Harian</option>
-                        <option value="weekly">Mingguan (Minggu)</option>
-                      </Select>
-                    </div>
-                    <div className="space-y-1">
-                      <Label htmlFor="bk-time">Jam (WIB)</Label>
-                      <Input
-                        id="bk-time"
-                        value={effectiveSchedule.timeWib}
-                        onChange={(e) =>
-                          setScheduleDraft({ ...effectiveSchedule, timeWib: e.target.value })
-                        }
-                        placeholder="02:30"
-                      />
-                    </div>
-                  </div>
-
-                  <div className="grid grid-cols-2 gap-3">
-                    <div className="space-y-1">
-                      <Label htmlFor="bk-mode">Mode Arsip</Label>
-                      <Select
-                        id="bk-mode"
-                        value={effectiveSchedule.mode}
-                        onChange={(e) =>
-                          setScheduleDraft({
-                            ...effectiveSchedule,
-                            mode: e.target.value as 'db_only' | 'full',
-                          })
-                        }
-                      >
-                        <option value="db_only">Database Only</option>
-                        <option value="full">Full (DB + Berkas)</option>
-                      </Select>
-                    </div>
-                    <div className="space-y-1">
-                      <Label htmlFor="bk-ret">Retensi (Hari)</Label>
-                      <Input
-                        id="bk-ret"
-                        type="number"
-                        min={1}
-                        max={365}
-                        value={effectiveSchedule.retentionDays}
-                        onChange={(e) =>
-                          setScheduleDraft({
-                            ...effectiveSchedule,
-                            retentionDays: Number(e.target.value) || 14,
-                          })
-                        }
-                      />
-                    </div>
-                  </div>
-
+          {canManageBackup ? (
+            <div className="space-y-4 lg:col-span-5">
+              <Card>
+                <CardHeader>
+                  <CardTitle>Buat Backup Manual Sekarang</CardTitle>
+                  <CardDescription>
+                    Menghasilkan arsip ZIP berisi dump SQL PostgreSQL + manifest SHA-256.
+                  </CardDescription>
+                </CardHeader>
+                <CardContent className="flex flex-wrap gap-2">
                   <Button
-                    type="submit"
-                    size="sm"
-                    className="gap-1.5"
-                    disabled={updateScheduleMutation.isPending}
+                    disabled={createBackupMutation.isPending || isJobProcessing}
+                    onClick={() => void handleCreateBackup('db_only')}
                   >
-                    <Save className="h-4 w-4" />
-                    Simpan Jadwal
+                    {createBackupMutation.isPending || isBackupProcessing
+                      ? 'Memproses...'
+                      : 'Backup Database (DB Only)'}
                   </Button>
-                </form>
-              </CardContent>
-            </Card>
-          </div>
+                  <Button
+                    variant="outline"
+                    disabled={createBackupMutation.isPending || isJobProcessing}
+                    onClick={() => void handleCreateBackup('full')}
+                  >
+                    {createBackupMutation.isPending || isBackupProcessing
+                      ? 'Memproses...'
+                      : 'Full Backup (DB + Storage)'}
+                  </Button>
+                </CardContent>
+              </Card>
 
-          <Card className="lg:col-span-7">
+              <Card>
+                <CardHeader>
+                  <CardTitle>Jadwal Backup Otomatis</CardTitle>
+                  <CardDescription>
+                    Disimpan di tabel <code>settings</code> dan dievaluasi tiap jam oleh worker.
+                  </CardDescription>
+                </CardHeader>
+                <CardContent>
+                  <form onSubmit={(e) => void handleSaveSchedule(e)} className="space-y-3">
+                    <label className="flex items-center gap-2 text-xs font-medium">
+                      <input
+                        type="checkbox"
+                        checked={effectiveSchedule.enabled}
+                        onChange={(e) =>
+                          setScheduleDraft({ ...effectiveSchedule, enabled: e.target.checked })
+                        }
+                      />
+                      Aktifkan Backup Terjadwal Otomatis
+                    </label>
+
+                    <div className="grid grid-cols-2 gap-3">
+                      <div className="space-y-1">
+                        <Label htmlFor="bk-freq">Frekuensi</Label>
+                        <Select
+                          id="bk-freq"
+                          value={effectiveSchedule.frequency}
+                          onChange={(e) =>
+                            setScheduleDraft({
+                              ...effectiveSchedule,
+                              frequency: e.target.value as 'daily' | 'weekly',
+                            })
+                          }
+                        >
+                          <option value="daily">Harian</option>
+                          <option value="weekly">Mingguan (Minggu)</option>
+                        </Select>
+                      </div>
+                      <div className="space-y-1">
+                        <Label htmlFor="bk-time">Jam (WIB)</Label>
+                        <Input
+                          id="bk-time"
+                          value={effectiveSchedule.timeWib}
+                          onChange={(e) =>
+                            setScheduleDraft({ ...effectiveSchedule, timeWib: e.target.value })
+                          }
+                          placeholder="02:30"
+                        />
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-3">
+                      <div className="space-y-1">
+                        <Label htmlFor="bk-mode">Mode Arsip</Label>
+                        <Select
+                          id="bk-mode"
+                          value={effectiveSchedule.mode}
+                          onChange={(e) =>
+                            setScheduleDraft({
+                              ...effectiveSchedule,
+                              mode: e.target.value as 'db_only' | 'full',
+                            })
+                          }
+                        >
+                          <option value="db_only">Database Only</option>
+                          <option value="full">Full (DB + Berkas)</option>
+                        </Select>
+                      </div>
+                      <div className="space-y-1">
+                        <Label htmlFor="bk-ret">Retensi (Hari)</Label>
+                        <Input
+                          id="bk-ret"
+                          type="number"
+                          min={1}
+                          max={365}
+                          value={effectiveSchedule.retentionDays}
+                          onChange={(e) =>
+                            setScheduleDraft({
+                              ...effectiveSchedule,
+                              retentionDays: Number(e.target.value) || 14,
+                            })
+                          }
+                        />
+                      </div>
+                    </div>
+
+                    <Button
+                      type="submit"
+                      size="sm"
+                      className="gap-1.5"
+                      disabled={updateScheduleMutation.isPending}
+                    >
+                      <Save className="h-4 w-4" />
+                      Simpan Jadwal
+                    </Button>
+                  </form>
+                </CardContent>
+              </Card>
+            </div>
+          ) : null}
+
+          <Card className={canManageBackup ? 'lg:col-span-7' : 'lg:col-span-12'}>
             <CardHeader>
               <CardTitle>Daftar Arsip Backup Tersedia</CardTitle>
               <CardDescription>

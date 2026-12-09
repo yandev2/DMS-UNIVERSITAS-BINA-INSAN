@@ -527,6 +527,16 @@ export async function createDocument(
   }
 
   // Server-side category policy enforcement
+  if (
+    input.reminderRecipients &&
+    input.reminderRecipients.length > 0 &&
+    !hasPermission(actor, PERMISSIONS.REMINDER_MANAGE_RECIPIENTS)
+  ) {
+    throw new ForbiddenError(
+      'Anda tidak memiliki izin mengatur daftar penerima pengingat masa berlaku dokumen.',
+    );
+  }
+
   if (input.isManualNumber) {
     if (!catBundle.category.allowManualNumber) {
       throw new BadRequestError('Kategori ini tidak mengizinkan penomoran manual.');

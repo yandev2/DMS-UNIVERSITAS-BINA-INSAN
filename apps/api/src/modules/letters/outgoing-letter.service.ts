@@ -24,7 +24,6 @@ import {
 } from '@dms/db/schema';
 import {
   PERMISSIONS,
-  SUBTREE_LEADER_ROLES,
   type CorrespondenceLetterType,
   type CreateOutgoingLetterInput,
   type LetterRelationType,
@@ -59,6 +58,7 @@ import {
 import { stampPdfWithQr } from '../../core/pdf-docx/pdf-stamper.js';
 import {
   hasPermission,
+  isSubtreeLeader,
   isSuperAdmin,
   isUnitInCommandScope,
   type AuthUserContext,
@@ -172,10 +172,12 @@ function buildOutgoingScopeSql(actor: AuthUserContext): SQL | undefined {
   }
 
   const branches: SQL[] = [eq(outgoingLetters.createdBy, actor.id)];
-  const isSubtreeLeader = actor.roles.some((r) => SUBTREE_LEADER_ROLES.includes(r));
 
-  if (isSubtreeLeader && actor.unitMaterializedPath) {
-    branches.push(sql`${units.materializedPath} LIKE ${`${actor.unitMaterializedPath}%`}`);
+  if (isSubtreeLeader(actor) && actor.unitMaterializedPath) {
+    const prefix = actor.unitMaterializedPath;
+    branches.push(
+      sql`(${units.materializedPath} = ${prefix} OR ${units.materializedPath} LIKE ${`${prefix}.%`})`,
+    );
   } else if (actor.unitId !== null) {
     branches.push(eq(outgoingLetters.unitId, actor.unitId));
   }
@@ -841,7 +843,10 @@ export async function getOutgoingLetterDetail(
       canReview: canManageCentralLetters(actor) && row.status === 'pending_humas',
       canResubmit: isOwnerOrUnit && row.status === 'revision',
       canUploadFinalScan: canUploadOutgoingFinalScan(actor, policyTarget),
-      canEdit: isSuperAdmin(actor) || canManageCentralLetters(actor),
+      canEdit:
+        isSuperAdmin(actor) ||
+        canManageCentralLetters(actor) ||
+        (isOwnerOrUnit && hasPermission(actor, 'update:outgoing_letter')),
       canDelete:
         isOwnerOrUnit && (isSuperAdmin(actor) || hasPermission(actor, 'delete:outgoing_letter')),
       canStream: hasFile,
@@ -856,27 +861,33 @@ export async function updateOutgoingLetter(
   actor: AuthUserContext,
   meta: ClientMeta,
 ): Promise<OutgoingLetterDetail> {
-  if (!isSuperAdmin(actor) && !canManageCentralLetters(actor)) {
-    throw new ForbiddenError(
-      'Hanya admin atau pengelola persuratan pusat yang dapat mengubah surat keluar.',
-    );
-  }
-
   const [existing] = await db
     .select({
       id: outgoingLetters.id,
       unitId: outgoingLetters.unitId,
+      createdBy: outgoingLetters.createdBy,
       subject: outgoingLetters.subject,
       destinationOrganization: outgoingLetters.destinationOrganization,
       letterDate: outgoingLetters.letterDate,
       isBorang: outgoingLetters.isBorang,
+      unitMaterializedPath: units.materializedPath,
     })
     .from(outgoingLetters)
+    .innerJoin(units, eq(outgoingLetters.unitId, units.id))
     .where(and(eq(outgoingLetters.id, id), isNull(outgoingLetters.deletedAt)))
     .limit(1);
 
   if (!existing) {
     throw new NotFoundError('Surat keluar tidak ditemukan.');
+  }
+
+  const canEditOwnOrUnit =
+    hasPermission(actor, 'update:outgoing_letter') &&
+    (existing.createdBy === actor.id ||
+      isUnitInCommandScope(actor, existing.unitId, existing.unitMaterializedPath));
+
+  if (!isSuperAdmin(actor) && !canManageCentralLetters(actor) && !canEditOwnOrUnit) {
+    throw new ForbiddenError('Anda tidak memiliki izin untuk mengubah surat keluar ini.');
   }
 
   if (input.unitId !== undefined) {

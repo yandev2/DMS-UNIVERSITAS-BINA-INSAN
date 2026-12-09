@@ -4,12 +4,18 @@ import { zValidator } from '@hono/zod-validator';
 import { z } from 'zod';
 import {
   assessorUnlockSchema,
+  BORANG_VIEW_PERMISSIONS,
   borangListQuerySchema,
   borangStatsQuerySchema,
   configureAssessorAccessSchema,
   publicAssessorPortalQuerySchema,
 } from '@dms/shared';
-import { getClientMeta, requireAuth, type AppVariables } from '../../core/auth/middleware.js';
+import {
+  getClientMeta,
+  requireAuth,
+  requirePermission,
+  type AppVariables,
+} from '../../core/auth/middleware.js';
 import { env } from '../../core/env.js';
 import { BadRequestError } from '../../core/errors/app-error.js';
 import { ok } from '../../core/http/response.js';
@@ -30,21 +36,31 @@ function parseUuid(raw: string): string {
 
 export const adminBorangRoutes = new Hono<{ Variables: AppVariables }>()
   .use('*', requireAuth)
-  .get('/', zValidator('query', borangListQuerySchema), async (c) => {
-    const result = await borangService.listAdminBorangEvidences(
-      c.get('authUser'),
-      c.req.valid('query'),
-    );
-    return c.json(ok(result.items, result.meta));
-  })
-  .get('/stats', zValidator('query', borangStatsQuerySchema), async (c) => {
-    const stats = await borangService.getBorangDashboardStats(
-      c.get('authUser'),
-      c.req.valid('query'),
-    );
-    return c.json(ok(stats));
-  })
-  .get('/assessor-configs', async (c) => {
+  .get(
+    '/',
+    requirePermission(...BORANG_VIEW_PERMISSIONS),
+    zValidator('query', borangListQuerySchema),
+    async (c) => {
+      const result = await borangService.listAdminBorangEvidences(
+        c.get('authUser'),
+        c.req.valid('query'),
+      );
+      return c.json(ok(result.items, result.meta));
+    },
+  )
+  .get(
+    '/stats',
+    requirePermission(...BORANG_VIEW_PERMISSIONS),
+    zValidator('query', borangStatsQuerySchema),
+    async (c) => {
+      const stats = await borangService.getBorangDashboardStats(
+        c.get('authUser'),
+        c.req.valid('query'),
+      );
+      return c.json(ok(stats));
+    },
+  )
+  .get('/assessor-configs', requirePermission(...BORANG_VIEW_PERMISSIONS), async (c) => {
     const configs = await borangService.listAssessorUnitConfigs(c.get('authUser'));
     return c.json(ok(configs));
   })
@@ -66,7 +82,7 @@ export const adminBorangRoutes = new Hono<{ Variables: AppVariables }>()
     const summary = await borangService.triggerBorangRebuild(c.get('authUser'), getClientMeta(c));
     return c.json(ok(summary));
   })
-  .get('/evidences/:uuid/stream', async (c) => {
+  .get('/evidences/:uuid/stream', requirePermission(...BORANG_VIEW_PERMISSIONS), async (c) => {
     const uuid = parseUuid(c.req.param('uuid'));
     const file = await borangService.streamAdminBorangEvidence(uuid, c.get('authUser'));
     return new Response(new Uint8Array(file.buffer), {

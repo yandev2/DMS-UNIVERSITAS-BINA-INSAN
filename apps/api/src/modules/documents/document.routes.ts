@@ -265,12 +265,12 @@ export const documentRoutes = new Hono<{ Variables: AppVariables }>()
     await docService.softDeleteDocument(id, c.get('authUser'), getClientMeta(c));
     return c.json(ok({ deleted: true }));
   })
-  .post('/:id/restore', async (c) => {
+  .post('/:id/restore', requirePermission('restore:document'), async (c) => {
     const id = parseDocId(c.req.param('id'));
     const restored = await docService.restoreDocument(id, c.get('authUser'), getClientMeta(c));
     return c.json(ok(restored));
   })
-  .delete('/:id/force', async (c) => {
+  .delete('/:id/force', requirePermission('force_delete:document'), async (c) => {
     const id = parseDocId(c.req.param('id'));
     await docService.forceDeleteDocument(id, c.get('authUser'), getClientMeta(c));
     return c.json(ok({ forceDeleted: true }));

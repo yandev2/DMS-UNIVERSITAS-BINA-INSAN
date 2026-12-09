@@ -208,7 +208,7 @@ export const incomingLetterRoutes = new Hono<{ Variables: AppVariables }>()
     await incomingService.deleteIncomingLetter(id, c.get('authUser'), getClientMeta(c));
     return c.json(ok({ deleted: true }));
   })
-  .post('/:id/restore', async (c) => {
+  .post('/:id/restore', requirePermission('restore:incoming_letter'), async (c) => {
     const id = parseLetterId(c.req.param('id'));
     const restored = await incomingService.restoreIncomingLetter(
       id,
@@ -217,7 +217,7 @@ export const incomingLetterRoutes = new Hono<{ Variables: AppVariables }>()
     );
     return c.json(ok(restored));
   })
-  .delete('/:id/force', async (c) => {
+  .delete('/:id/force', requirePermission('force_delete:incoming_letter'), async (c) => {
     const id = parseLetterId(c.req.param('id'));
     await incomingService.forceDeleteIncomingLetter(id, c.get('authUser'), getClientMeta(c));
     return c.json(ok({ forceDeleted: true }));
@@ -418,7 +418,7 @@ export const outgoingLetterRoutes = new Hono<{ Variables: AppVariables }>()
     await outgoingService.deleteOutgoingLetter(id, c.get('authUser'), getClientMeta(c));
     return c.json(ok({ deleted: true }));
   })
-  .post('/:id/restore', async (c) => {
+  .post('/:id/restore', requirePermission('restore:outgoing_letter'), async (c) => {
     const id = parseLetterId(c.req.param('id'));
     const restored = await outgoingService.restoreOutgoingLetter(
       id,
@@ -427,7 +427,7 @@ export const outgoingLetterRoutes = new Hono<{ Variables: AppVariables }>()
     );
     return c.json(ok(restored));
   })
-  .delete('/:id/force', async (c) => {
+  .delete('/:id/force', requirePermission('force_delete:outgoing_letter'), async (c) => {
     const id = parseLetterId(c.req.param('id'));
     await outgoingService.forceDeleteOutgoingLetter(id, c.get('authUser'), getClientMeta(c));
     return c.json(ok({ forceDeleted: true }));

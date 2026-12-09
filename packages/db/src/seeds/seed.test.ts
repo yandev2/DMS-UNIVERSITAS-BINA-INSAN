@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { APPROVER_ROLES, PERMISSIONS, ROLE_NAMES } from '@dms/shared';
+import { ACTIVE_PERMISSION_SET, APPROVER_ROLES, PERMISSIONS, ROLE_NAMES } from '@dms/shared';
 import { SEED_DOCUMENT_CATEGORIES } from './data/categories.data.js';
 import {
   SEED_ACCREDITATION_CRITERIA,
@@ -70,8 +70,14 @@ describe('Fase 1 Seed Data Integrity', () => {
     expect(humasPerms).toContain(PERMISSIONS.DOCUMENT_APPROVE_CENTRAL_ADMIN);
     expect(humasPerms).not.toContain(PERMISSIONS.DOCUMENT_VIEW_CONFIDENTIAL_ALL);
 
-    // Semua permission yang di-assign ke role harus terdaftar di daftar master permissions
-    const masterPermSet = new Set(buildAllPermissionDefinitions().map((p) => p.name));
+    // Semua permission yang didefinisikan dan di-assign ke role harus berada di ACTIVE_PERMISSION_SET tanpa izin hantu
+    const masterPerms = buildAllPermissionDefinitions();
+    const masterPermSet = new Set(masterPerms.map((p) => p.name));
+    expect(masterPerms.length).toBe(ACTIVE_PERMISSION_SET.size);
+    for (const p of masterPerms) {
+      expect(ACTIVE_PERMISSION_SET.has(p.name)).toBe(true);
+      expect(p.description).not.toContain('Izin ');
+    }
     for (const role of roles) {
       for (const perm of role.permissions) {
         expect(masterPermSet.has(perm)).toBe(true);

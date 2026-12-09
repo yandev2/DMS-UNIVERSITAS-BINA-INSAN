@@ -1,20 +1,23 @@
 import { Hono } from 'hono';
 import { zValidator } from '@hono/zod-validator';
-import { publicDocumentsQuerySchema, updateLandingPageSettingsSchema } from '@dms/shared';
-import { getClientMeta, requireAuth, type AppVariables } from '../../core/auth/middleware.js';
-import { BadRequestError, ForbiddenError } from '../../core/errors/app-error.js';
+import {
+  PERMISSIONS,
+  publicDocumentsQuerySchema,
+  updateLandingPageSettingsSchema,
+} from '@dms/shared';
+import {
+  getClientMeta,
+  requireAuth,
+  requirePermission,
+  type AppVariables,
+} from '../../core/auth/middleware.js';
+import { BadRequestError } from '../../core/errors/app-error.js';
 import { ok } from '../../core/http/response.js';
-import { isSuperAdmin } from '../../core/policy/access-policy.js';
 import * as cmsService from './cms.service.js';
 
 export const adminCmsRoutes = new Hono<{ Variables: AppVariables }>()
   .use('*', requireAuth)
-  .use('*', async (c, next) => {
-    if (!isSuperAdmin(c.get('authUser'))) {
-      throw new ForbiddenError('Halaman CMS hanya dapat diakses oleh Super Admin.');
-    }
-    await next();
-  })
+  .use('*', requirePermission(PERMISSIONS.CMS_MANAGE_LANDING_PAGE))
   .get('/landing-page', async (c) => {
     const settings = await cmsService.getOrCreateLandingPageSettings();
     return c.json(ok(settings));

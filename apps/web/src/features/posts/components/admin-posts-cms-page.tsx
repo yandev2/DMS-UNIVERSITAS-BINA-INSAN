@@ -88,7 +88,8 @@ export function AdminPostsCmsPage({ initialSearch }: { initialSearch?: PostsInit
   const isSuper = Boolean(user?.roles.includes('super_admin'));
   const canCreate = isSuper || Boolean(user?.permissions.includes('create:post'));
   const canModerate = isSuper || Boolean(user?.permissions.includes(PERMISSIONS.POST_MODERATE));
-  const canManageCms = isSuper;
+  const canManageCms =
+    isSuper || Boolean(user?.permissions.includes(PERMISSIONS.CMS_MANAGE_LANDING_PAGE));
 
   const [tab, setTab] = useState<WorkspaceTab>('posts');
   const [page, setPage] = useState(1);

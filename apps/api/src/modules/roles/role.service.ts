@@ -1,6 +1,6 @@
 import { asc, count, eq } from 'drizzle-orm';
 import { permissions, roleHasPermissions, roles, userHasRoles } from '@dms/db/schema';
-import type { CreateRoleInput, UpdateRoleInput } from '@dms/shared';
+import { ACTIVE_PERMISSION_SET, type CreateRoleInput, type UpdateRoleInput } from '@dms/shared';
 import { recordAuditLog } from '../../core/audit/audit-logger.js';
 import type { ClientMeta } from '../../core/auth/middleware.js';
 import { db } from '../../core/db.js';
@@ -18,8 +18,12 @@ export async function listRolesAndPermissions() {
       .groupBy(userHasRoles.roleId),
   ]);
 
+  const activePermRows = permRows.filter((p) => ACTIVE_PERMISSION_SET.has(p.name));
+  const activePermIdSet = new Set(activePermRows.map((p) => p.id));
+
   const permsByRole = new Map<number, number[]>();
   for (const row of pivotRows) {
+    if (!activePermIdSet.has(row.permissionId)) continue;
     const list = permsByRole.get(row.roleId) ?? [];
     list.push(row.permissionId);
     permsByRole.set(row.roleId, list);
@@ -36,7 +40,7 @@ export async function listRolesAndPermissions() {
       permissionIds: permsByRole.get(r.id) ?? [],
       usersCount: usersCountByRole.get(r.id) ?? 0,
     })),
-    permissions: permRows,
+    permissions: activePermRows,
   };
 }
 

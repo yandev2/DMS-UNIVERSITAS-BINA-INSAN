@@ -80,7 +80,7 @@ describe('Phase 9 Operations — Expiry Classifier & Sanitized Excel Builder', (
     expect(borangFilter.accreditationInstrument).toBe('LAM-INFOKOM');
 
     const stafBiasa = makeActor({ roles: ['staf_unit'] });
-    await expect(listBulkExports(stafBiasa)).rejects.toThrow(/Super Admin atau Staf Pusat Data/);
+    await expect(listBulkExports(stafBiasa)).rejects.toThrow(/tidak memiliki izin mengakses/i);
 
     const staffPusatData = makeActor({
       roles: ['staf_unit'],
