@@ -27,13 +27,17 @@ export const Route = createRootRouteWithContext<RouterAppContext>()({
     return { landing };
   },
   head: ({ loaderData }) => {
-    const faviconUrl = resolveApiMediaUrl(loaderData?.landing?.settings?.faviconUrl);
+    const settings = loaderData?.landing?.settings;
+    const faviconUrl = resolveApiMediaUrl(settings?.faviconUrl);
+    const systemName = settings?.systemName?.trim() || 'DMS UNIVBI';
+    const systemTagline = settings?.systemTagline?.trim();
+    const defaultTitle = systemTagline ? `${systemName} — ${systemTagline}` : systemName;
     return {
       meta: [
         { charSet: 'utf-8' },
         { name: 'viewport', content: 'width=device-width, initial-scale=1' },
         { name: 'color-scheme', content: 'light dark' },
-        { title: 'DMS UNIVBI — e-Arsip, Persuratan & Bank Data Borang' },
+        { title: defaultTitle },
         ...buildNoIndexRobotsMeta(),
       ],
       links: [

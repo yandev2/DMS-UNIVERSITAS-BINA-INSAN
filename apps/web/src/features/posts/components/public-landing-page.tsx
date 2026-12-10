@@ -159,27 +159,45 @@ export function PublicLandingPage() {
                 decoding="async"
                 className="pointer-events-none absolute inset-0 h-full w-full object-cover object-center opacity-100 sm:object-right"
               />
-              {/* Gradasi kiri lembut untuk keterbacaan teks, memudar bening ke kanan agar banner tampak jelas */}
+              {/* Scrim gelap lembut kiri-ke-kanan agar teks putih tajam & banner tetap cerah */}
               <div
                 aria-hidden="true"
-                className="pointer-events-none absolute inset-0 bg-gradient-to-r from-card/85 via-card/50 via-45% to-transparent dark:from-card/85 dark:via-card/55 dark:to-transparent"
+                className="pointer-events-none absolute inset-0 bg-gradient-to-r from-surface-inverse/75 via-surface-inverse/40 via-55% to-surface-inverse/10"
               />
               <div
                 aria-hidden="true"
-                className="pointer-events-none absolute inset-x-0 bottom-0 h-24 bg-gradient-to-t from-card/70 via-card/25 to-transparent"
+                className="pointer-events-none absolute inset-x-0 bottom-0 h-24 bg-gradient-to-t from-surface-inverse/45 via-transparent to-transparent"
               />
             </>
           ) : null}
           <div className="relative mx-auto max-w-6xl px-4 py-14 sm:py-20">
             <div className="max-w-2xl space-y-4">
-              <span className="inline-flex items-center gap-1.5 rounded-lg border border-white/60 bg-card/35 px-3 py-1.5 text-xs font-semibold text-primary shadow-sm shadow-primary/10 ring-1 ring-primary/15 backdrop-blur-md backdrop-saturate-150 transition-all duration-300 ease-out hover:bg-card/50 hover:ring-primary/30 dark:border-white/15 dark:bg-card/30 dark:hover:bg-card/45 motion-reduce:transition-none">
+              <span
+                className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold shadow-sm backdrop-blur-md backdrop-saturate-150 transition-all duration-300 ease-out motion-reduce:transition-none ${
+                  bannerUrl
+                    ? 'border-white/35 bg-surface-inverse/35 text-white hover:bg-surface-inverse/50'
+                    : 'border-white/60 bg-card/35 text-primary shadow-primary/10 ring-1 ring-primary/15 hover:bg-card/50 hover:ring-primary/30 dark:border-white/15 dark:bg-card/30 dark:hover:bg-card/45'
+                }`}
+              >
                 <ShieldCheck className="h-3.5 w-3.5" />
                 {settings?.heroBadge ?? 'Pusat Publikasi & Arsip Resmi Kampus'}
               </span>
-              <h1 className="text-3xl font-bold tracking-tight sm:text-4xl lg:text-5xl">
+              <h1
+                className={`text-3xl font-bold tracking-tight sm:text-4xl lg:text-5xl ${
+                  bannerUrl
+                    ? 'text-white drop-shadow-[0_2px_6px_rgb(2_6_23/0.45)]'
+                    : 'text-foreground'
+                }`}
+              >
                 {settings?.heroTitle ?? 'Satu Gerbang Naskah Resmi, Dokumentasi & Akreditasi'}
               </h1>
-              <p className="text-base text-muted-foreground">
+              <p
+                className={`text-base ${
+                  bannerUrl
+                    ? 'text-white/95 drop-shadow-[0_1px_4px_rgb(2_6_23/0.5)]'
+                    : 'text-muted-foreground'
+                }`}
+              >
                 {settings?.heroSubtitle ??
                   settings?.systemTagline ??
                   'Pangkalan data naskah dinas sah berverifikasi QR, bank data borang akreditasi, dan warta resmi Universitas Bina Insan.'}

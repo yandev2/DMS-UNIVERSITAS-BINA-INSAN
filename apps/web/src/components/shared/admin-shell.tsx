@@ -14,7 +14,6 @@ import {
   CalendarDays,
   ChevronDown,
   Download,
-  ExternalLink,
   FileCheck2,
   FileText,
   FolderKanban,
@@ -485,29 +484,12 @@ export function AdminShell({ children }: AdminShellProps) {
             >
               <Menu />
             </Button>
-            <span className="text-sm font-medium text-muted-foreground">
+            <span className="hidden text-sm font-medium text-muted-foreground md:inline">
               Panel Operasional Universitas Bina Insan
             </span>
           </div>
 
           <div className="flex items-center gap-2">
-            {user && user.shortcuts.length > 0 ? (
-              <div className="hidden items-center gap-1.5 md:flex">
-                {user.shortcuts.slice(0, 3).map((s) => (
-                  <a
-                    key={s.id}
-                    href={s.url}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex h-10 items-center gap-1.5 rounded-lg border border-border/80 bg-background/60 px-3 text-xs font-medium text-muted-foreground transition-colors hover:bg-accent/60 hover:text-foreground"
-                  >
-                    <span>{s.title}</span>
-                    <ExternalLink className="h-3 w-3" />
-                  </a>
-                ))}
-              </div>
-            ) : null}
-
             {/* Tombol Toggle Mode Gelap / Terang */}
             <Button
               type="button"
