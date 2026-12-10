@@ -311,22 +311,27 @@ export function AdminShell({ children }: AdminShellProps) {
         )}
       >
         <div className="flex h-14 items-center justify-between border-b border-border px-4">
-          <Link to="/admin" className="flex items-center gap-2 font-semibold tracking-tight">
+          <Link
+            to="/admin"
+            className="flex min-w-0 items-center gap-2 font-semibold tracking-tight"
+          >
             {brandLogoUrl ? (
               <img
                 src={brandLogoUrl}
-                alt="Logo"
+                alt={`Logo ${cmsSettings?.universityName ?? 'DMS UNIVBI'}`}
                 className="h-8 w-8 shrink-0 rounded object-contain"
               />
             ) : (
-              <span className="flex h-8 w-8 items-center justify-center rounded-md bg-primary text-xs font-bold text-primary-foreground">
-                {cmsSettings?.universityAcronym?.slice(0, 2) ?? 'BI'}
+              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-primary text-xs font-bold text-primary-foreground">
+                {cmsSettings?.universityAcronym?.slice(0, 2).toUpperCase() ?? 'BI'}
               </span>
             )}
-            <div className="leading-tight">
-              <div className="text-sm font-semibold">DMS UNIVBI</div>
-              <div className="text-[11px] font-normal text-muted-foreground">
-                e-Arsip & Persuratan
+            <div className="min-w-0 leading-tight">
+              <div className="truncate text-sm font-semibold">
+                {cmsSettings?.systemName?.trim() || 'DMS UNIVBI'}
+              </div>
+              <div className="truncate text-[11px] font-normal text-muted-foreground">
+                {cmsSettings?.systemTagline?.trim() || 'e-Arsip & Persuratan'}
               </div>
             </div>
           </Link>
@@ -494,7 +499,7 @@ export function AdminShell({ children }: AdminShellProps) {
                     href={s.url}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="inline-flex items-center gap-1 rounded-md border border-border bg-background px-2 py-1 text-xs text-muted-foreground hover:text-foreground"
+                    className="inline-flex h-10 items-center gap-1.5 rounded-lg border border-border/80 bg-background/60 px-3 text-xs font-medium text-muted-foreground transition-colors hover:bg-accent/60 hover:text-foreground"
                   >
                     <span>{s.title}</span>
                     <ExternalLink className="h-3 w-3" />
@@ -508,7 +513,7 @@ export function AdminShell({ children }: AdminShellProps) {
               type="button"
               variant="outline"
               size="icon"
-              className="h-9 w-9 border-border/80 bg-background/60 text-muted-foreground hover:text-foreground"
+              className="h-10 w-10 rounded-lg border-border/80 bg-background/60 text-muted-foreground hover:text-foreground"
               aria-label={isDark ? 'Ganti ke mode terang' : 'Ganti ke mode gelap'}
               title={isDark ? 'Ganti ke Mode Terang' : 'Ganti ke Mode Gelap'}
               onClick={handleToggleDarkMode}
@@ -529,7 +534,7 @@ export function AdminShell({ children }: AdminShellProps) {
                   if (userMenuOpen) setThemePanelOpen(false);
                 }}
                 className={cn(
-                  'flex items-center gap-2.5 rounded-lg border px-2 py-1.5 text-left transition-colors',
+                  'flex h-10 items-center gap-2.5 rounded-lg border px-2.5 text-left transition-colors',
                   userMenuOpen
                     ? 'border-primary/40 bg-primary/10'
                     : 'border-border/80 bg-background/60 hover:bg-accent/60',

@@ -31,6 +31,7 @@ import { useCurrentUserQuery } from '@/features/auth/api';
 import { useDashboardQuery } from '@/features/operations/api';
 import { hasAnyClientPermission, hasClientPermission } from '@/lib/rbac';
 import { AnnualPublishedChart } from './annual-published-chart';
+import { UnitActivityDonutChart } from './unit-activity-donut-chart';
 
 const MONTH_OPTIONS = [
   { value: '', label: 'Semua Bulan (Tahunan)' },
@@ -79,8 +80,13 @@ export function OperationalDashboard() {
   const canAnnualChart = hasClientPermission(user, 'view:annual_published_document_chart_widget');
   const canLifecycleStats = hasClientPermission(user, 'view:document_lifecycle_stats_widget');
   const canPostOverview = hasClientPermission(user, 'view:post_period_overview_widget');
+  const canUnitActivity = hasClientPermission(user, PERMISSIONS.WIDGET_UNIT_ACTIVITY);
   const showAnalyticsSection =
-    canDocumentOverview || canAnnualChart || canLifecycleStats || canPostOverview;
+    canDocumentOverview ||
+    canAnnualChart ||
+    canLifecycleStats ||
+    canPostOverview ||
+    canUnitActivity;
 
   const canViewDocuments = hasAnyClientPermission(user, ['view_any:document', 'view:document']);
   const canViewLetters = hasAnyClientPermission(user, [
@@ -769,6 +775,15 @@ export function OperationalDashboard() {
                     </div>
                   ) : null}
                 </div>
+              ) : null}
+
+              {/* Grafik Donut Monitoring Keaktifan Unit (Dokumen + Surat Masuk/Keluar) */}
+              {canUnitActivity && data.zoneAnalytics.unitActivityChart ? (
+                <UnitActivityDonutChart
+                  year={data.zoneAnalytics.year}
+                  month={data.zoneAnalytics.month}
+                  data={data.zoneAnalytics.unitActivityChart}
+                />
               ) : null}
             </div>
           ) : null}

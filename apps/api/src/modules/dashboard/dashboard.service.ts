@@ -38,6 +38,13 @@ import {
   type AuthUserContext,
 } from '../../core/policy/access-policy.js';
 import { canManageCentralLetters } from '../letters/letter.policy.js';
+import {
+  canViewUnitActivityWidget,
+  mergeUnitActivityCounts,
+  resolveUnitActivityScope,
+  type UnitActivityChartData,
+  type UnitActivityScope,
+} from './dashboard-activity.js';
 
 const DASHBOARD_VERSION_KEY = 'dms:dashboard:stats:version';
 const DASHBOARD_TTL_SECONDS = 120;
@@ -64,6 +71,23 @@ function buildUnitScopeSqlForTable(
   }
   if (actor.unitId !== null) {
     return eq(unitIdCol, actor.unitId);
+  }
+  return sql`FALSE`;
+}
+
+function buildActivityUnitScopeSql(
+  actor: AuthUserContext,
+  scope: Exclude<UnitActivityScope, 'none'>,
+): SQL | undefined {
+  if (scope === 'global') {
+    return undefined;
+  }
+  if (scope === 'subtree' && actor.unitMaterializedPath) {
+    const prefix = actor.unitMaterializedPath;
+    return sql`(${units.materializedPath} = ${prefix} OR ${units.materializedPath} LIKE ${`${prefix}.%`})`;
+  }
+  if (actor.unitId !== null) {
+    return eq(units.id, actor.unitId);
   }
   return sql`FALSE`;
 }
@@ -250,8 +274,13 @@ export async function getTwoZoneDashboard(actor: AuthUserContext, query: Dashboa
   ]);
 
   // ======================== ZONA ANALITIK: VERSIONED STATS CACHE ========================
+  const canViewUnitActivity = canViewUnitActivityWidget(actor);
+  const unitActivityScope = resolveUnitActivityScope(actor);
+  const effectiveActivityScope: Exclude<UnitActivityScope, 'none'> | null =
+    canViewUnitActivity && unitActivityScope !== 'none' ? unitActivityScope : null;
+
   const cacheVer = await getDashboardStatsVersion();
-  const cacheKey = `dash:v${cacheVer}:u${actor.id}:y${year}:m${month ?? 'all'}`;
+  const cacheKey = `dash:v${cacheVer}:u${actor.id}:ua${effectiveActivityScope ?? 'off'}:y${year}:m${month ?? 'all'}`;
   const cachedRaw = await cacheClient.get(cacheKey);
 
   let analytics: {
@@ -273,6 +302,7 @@ export async function getTwoZoneDashboard(actor: AuthUserContext, query: Dashboa
       monthly: number;
       pendingReview: number;
     };
+    unitActivityChart: UnitActivityChartData | null;
   };
 
   if (cachedRaw) {
@@ -295,7 +325,20 @@ export async function getTwoZoneDashboard(actor: AuthUserContext, query: Dashboa
       ...(docScopeSql ? [docScopeSql] : []),
     );
 
-    const [statusRows, confRow, monthlyRows, postPeriodRows, postPendingRow] = await Promise.all([
+    const activityUnitScopeSql = effectiveActivityScope
+      ? buildActivityUnitScopeSql(actor, effectiveActivityScope)
+      : undefined;
+
+    const [
+      statusRows,
+      confRow,
+      monthlyRows,
+      postPeriodRows,
+      postPendingRow,
+      unitDocRows,
+      unitIncomingRows,
+      unitOutgoingRows,
+    ] = await Promise.all([
       db
         .select({ status: documents.status, total: count() })
         .from(documents)
@@ -344,6 +387,72 @@ export async function getTwoZoneDashboard(actor: AuthUserContext, query: Dashboa
         .select({ total: count() })
         .from(posts)
         .where(and(isNull(posts.deletedAt), eq(posts.status, 'pending_review'))),
+
+      effectiveActivityScope
+        ? db
+            .select({
+              unitId: units.id,
+              unitCode: units.code,
+              unitName: units.name,
+              total: count(),
+            })
+            .from(documents)
+            .innerJoin(units, eq(documents.unitId, units.id))
+            .where(
+              and(
+                isNull(documents.deletedAt),
+                isNull(units.deletedAt),
+                gte(documents.createdAt, startPeriod),
+                sql`${documents.createdAt} < ${endPeriod}`,
+                ...(activityUnitScopeSql ? [activityUnitScopeSql] : []),
+              ),
+            )
+            .groupBy(units.id, units.code, units.name)
+        : Promise.resolve([]),
+
+      effectiveActivityScope
+        ? db
+            .select({
+              unitId: units.id,
+              unitCode: units.code,
+              unitName: units.name,
+              total: count(),
+            })
+            .from(incomingLetters)
+            .innerJoin(units, eq(incomingLetters.unitId, units.id))
+            .where(
+              and(
+                isNull(incomingLetters.deletedAt),
+                isNull(units.deletedAt),
+                gte(incomingLetters.createdAt, startPeriod),
+                sql`${incomingLetters.createdAt} < ${endPeriod}`,
+                ...(activityUnitScopeSql ? [activityUnitScopeSql] : []),
+              ),
+            )
+            .groupBy(units.id, units.code, units.name)
+        : Promise.resolve([]),
+
+      effectiveActivityScope
+        ? db
+            .select({
+              unitId: units.id,
+              unitCode: units.code,
+              unitName: units.name,
+              total: count(),
+            })
+            .from(outgoingLetters)
+            .innerJoin(units, eq(outgoingLetters.unitId, units.id))
+            .where(
+              and(
+                isNull(outgoingLetters.deletedAt),
+                isNull(units.deletedAt),
+                gte(outgoingLetters.createdAt, startPeriod),
+                sql`${outgoingLetters.createdAt} < ${endPeriod}`,
+                ...(activityUnitScopeSql ? [activityUnitScopeSql] : []),
+              ),
+            )
+            .groupBy(units.id, units.code, units.name)
+        : Promise.resolve([]),
     ]);
 
     const lifecycleStats: Record<string, number> = {
@@ -396,6 +505,15 @@ export async function getTwoZoneDashboard(actor: AuthUserContext, query: Dashboa
       else if (r.period === 'monthly') postOverview.monthly = Number(r.total);
     }
 
+    const unitActivityChart = effectiveActivityScope
+      ? mergeUnitActivityCounts(
+          effectiveActivityScope,
+          unitDocRows,
+          unitIncomingRows,
+          unitOutgoingRows,
+        )
+      : null;
+
     analytics = {
       cached: false,
       year,
@@ -410,6 +528,7 @@ export async function getTwoZoneDashboard(actor: AuthUserContext, query: Dashboa
       lifecycleStats,
       annualPublishedChart,
       postPeriodOverview: postOverview,
+      unitActivityChart,
     };
 
     await cacheClient.set(cacheKey, JSON.stringify(analytics), DASHBOARD_TTL_SECONDS);

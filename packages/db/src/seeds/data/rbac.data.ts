@@ -127,6 +127,8 @@ const CAPABILITY_DESCRIPTION_ID: Record<string, string> = {
   [PERMISSIONS.CMS_MANAGE_LANDING_PAGE]: 'Mengelola konten & aset CMS Landing Page publik',
   [PERMISSIONS.WIDGET_ARCHIVE_COMPLETENESS]:
     'Menampilkan Radar Kelengkapan Arsip (Real-Time) di dashboard',
+  [PERMISSIONS.WIDGET_UNIT_ACTIVITY]:
+    'Menampilkan grafik donut/pie aktivitas pengajuan dokumen & surat per unit di dashboard',
   [PERMISSIONS.SYSTEM_BACKUP_MANAGE]:
     'Mengelola backup sistem, jadwal otomatis, & pemicu scheduler',
   [PERMISSIONS.SYSTEM_BACKUP_RESTORE]: 'Melakukan restore atomik database & berkas backup',
@@ -284,6 +286,7 @@ const DOMAIN_LEADER_PERMISSIONS = [
   PERMISSIONS.BORANG_DOWNLOAD_BULK_ZIP,
   PERMISSIONS.REMINDER_MANAGE_RECIPIENTS,
   PERMISSIONS.POST_DOWNLOAD_ZIP,
+  PERMISSIONS.WIDGET_UNIT_ACTIVITY,
 ] as const;
 
 const SPMI_BASE_PERMISSIONS = [
@@ -354,6 +357,7 @@ export function buildSeedRoles(): SeedRoleDefinition[] {
         PERMISSIONS.BORANG_CONFIGURE_ASSESSOR,
         PERMISSIONS.REMINDER_MANAGE_RECIPIENTS,
         PERMISSIONS.POST_DOWNLOAD_ZIP,
+        PERMISSIONS.WIDGET_UNIT_ACTIVITY,
       ],
     },
     {
@@ -391,6 +395,7 @@ export function buildSeedRoles(): SeedRoleDefinition[] {
         PERMISSIONS.DOCUMENT_SCOPE_SUBTREE,
         PERMISSIONS.DOCUMENT_APPROVE,
         PERMISSIONS.REMINDER_MANAGE_RECIPIENTS,
+        PERMISSIONS.WIDGET_UNIT_ACTIVITY,
       ],
     },
     {
@@ -436,6 +441,7 @@ export function buildSeedRoles(): SeedRoleDefinition[] {
         PERMISSIONS.LETTER_MANAGE_CENTRAL,
         PERMISSIONS.DOCUMENT_APPROVE_CENTRAL_ADMIN,
         PERMISSIONS.WIDGET_ARCHIVE_COMPLETENESS,
+        PERMISSIONS.WIDGET_UNIT_ACTIVITY,
         PERMISSIONS.POST_MODERATE,
         PERMISSIONS.POST_DOWNLOAD_ZIP,
         PERMISSIONS.DOCUMENT_DOWNLOAD_PRIVATE,
@@ -450,7 +456,7 @@ export function buildSeedRoles(): SeedRoleDefinition[] {
       displayName: 'Dekan Fakultas',
       description: 'Pimpinan Fakultas dengan cakupan subtree Fakultas + seluruh Prodi anaknya.',
       isSystem: true,
-      permissions: [...UNIT_LEADER_PERMISSIONS],
+      permissions: [...UNIT_LEADER_PERMISSIONS, PERMISSIONS.WIDGET_UNIT_ACTIVITY],
     },
     {
       name: 'kaprodi',

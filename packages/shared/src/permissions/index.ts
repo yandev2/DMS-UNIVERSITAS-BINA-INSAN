@@ -36,6 +36,7 @@ export const PERMISSIONS = {
 
   // Dashboard Widget Khusus
   WIDGET_ARCHIVE_COMPLETENESS: 'view:archive_completeness_alert_widget',
+  WIDGET_UNIT_ACTIVITY: 'view:unit_activity_pie_widget',
 
   // Sistem & Pemeliharaan
   SYSTEM_BACKUP_MANAGE: 'system.backup_manage',
@@ -182,7 +183,8 @@ export const PERMISSION_GROUP_META: Record<string, PermissionGroupMeta> = {
   },
   dashboard: {
     label: 'Widget Dashboard',
-    keywords: 'dashboard widget radar kelengkapan statistik grafik persetujuan',
+    keywords:
+      'dashboard widget radar kelengkapan statistik grafik pie donut unit aktif persetujuan',
     order: 13,
   },
   unit: {

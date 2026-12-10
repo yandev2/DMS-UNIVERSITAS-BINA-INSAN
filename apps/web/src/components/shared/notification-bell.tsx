@@ -120,10 +120,10 @@ export function NotificationBell() {
     <div ref={containerRef} className="relative">
       <Button
         type="button"
-        variant="ghost"
+        variant="outline"
         size="icon"
         aria-label="Notifikasi"
-        className="relative"
+        className="relative h-10 w-10 rounded-lg border-border/80 bg-background/60 text-muted-foreground hover:text-foreground"
         onClick={() => setOpen((v) => !v)}
       >
         <Bell className="h-4 w-4" />

@@ -20,7 +20,6 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Label } from '@/components/ui/label';
 import { Select } from '@/components/ui/select';
-import { ShineBorder } from '@/components/ui/shine-border';
 import { resolveApiMediaUrl, usePublicDocumentsSearchQuery, usePublicLandingQuery } from '../api';
 
 function formatAccreditationDateId(isoDate: string | null | undefined): string {
@@ -158,22 +157,22 @@ export function PublicLandingPage() {
                 alt="Banner Beranda"
                 fetchPriority="high"
                 decoding="async"
-                className="pointer-events-none absolute inset-0 h-full w-full object-cover object-center opacity-95 sm:object-right"
+                className="pointer-events-none absolute inset-0 h-full w-full object-cover object-center opacity-100 sm:object-right"
               />
-              {/* Gradasi kiri kuat untuk keterbacaan teks, memudar ke kanan agar banner tampak jelas */}
+              {/* Gradasi kiri lembut untuk keterbacaan teks, memudar bening ke kanan agar banner tampak jelas */}
               <div
                 aria-hidden="true"
-                className="pointer-events-none absolute inset-0 bg-gradient-to-r from-card via-card/85 via-45% to-card/10 dark:from-card dark:via-card/85 dark:to-card/15"
+                className="pointer-events-none absolute inset-0 bg-gradient-to-r from-card/85 via-card/50 via-45% to-transparent dark:from-card/85 dark:via-card/55 dark:to-transparent"
               />
               <div
                 aria-hidden="true"
-                className="pointer-events-none absolute inset-x-0 bottom-0 h-28 bg-gradient-to-t from-card/90 via-card/40 to-transparent"
+                className="pointer-events-none absolute inset-x-0 bottom-0 h-24 bg-gradient-to-t from-card/70 via-card/25 to-transparent"
               />
             </>
           ) : null}
           <div className="relative mx-auto max-w-6xl px-4 py-14 sm:py-20">
             <div className="max-w-2xl space-y-4">
-              <span className="inline-flex items-center gap-1.5 rounded-full border border-primary/30 bg-primary/10 px-3 py-1 text-xs font-semibold text-primary backdrop-blur-sm transition-all duration-300 ease-out hover:border-primary/50 hover:bg-primary/15 motion-reduce:transition-none">
+              <span className="inline-flex items-center gap-1.5 rounded-lg border border-white/60 bg-card/35 px-3 py-1.5 text-xs font-semibold text-primary shadow-sm shadow-primary/10 ring-1 ring-primary/15 backdrop-blur-md backdrop-saturate-150 transition-all duration-300 ease-out hover:bg-card/50 hover:ring-primary/30 dark:border-white/15 dark:bg-card/30 dark:hover:bg-card/45 motion-reduce:transition-none">
                 <ShieldCheck className="h-3.5 w-3.5" />
                 {settings?.heroBadge ?? 'Pusat Publikasi & Arsip Resmi Kampus'}
               </span>
@@ -187,25 +186,13 @@ export function PublicLandingPage() {
               </p>
 
               <div className="flex flex-wrap items-center gap-3.5 pt-2">
-                {/* Tombol Utama bergaya @shadcnuikit/shineborder15 */}
                 <a
                   href={settings?.heroCtaPrimaryUrl ?? '#dokumen-publik'}
-                  className="group relative isolate inline-flex rounded-xl transition-transform duration-300 ease-out hover:-translate-y-0.5 active:translate-y-0 active:scale-[0.98] motion-reduce:transition-none motion-reduce:transform-none"
+                  className="group inline-flex transition-transform duration-300 ease-out hover:-translate-y-0.5 active:translate-y-0 active:scale-[0.98] motion-reduce:transition-none motion-reduce:transform-none"
                 >
-                  <ShineBorder
-                    variant="aurora"
-                    borderWidth={2}
-                    duration={3}
-                    glow
-                    color={[
-                      'var(--color-violet-500)',
-                      'var(--color-sky-400)',
-                      'var(--color-emerald-400)',
-                    ]}
-                  />
                   <Button
                     size="lg"
-                    className="relative rounded-xl px-6 font-semibold shadow-sm transition-all duration-300 ease-out hover:shadow-lg hover:shadow-primary/25 motion-reduce:transition-none"
+                    className="rounded-xl px-6 font-semibold shadow-sm transition-all duration-300 ease-out hover:shadow-lg hover:shadow-primary/25 motion-reduce:transition-none"
                   >
                     <span>{settings?.heroCtaPrimaryLabel ?? 'Jelajahi Dokumen Publik'}</span>
                     <ArrowRight className="h-4 w-4 transition-transform duration-300 ease-out group-hover:translate-x-1 motion-reduce:transition-none" />

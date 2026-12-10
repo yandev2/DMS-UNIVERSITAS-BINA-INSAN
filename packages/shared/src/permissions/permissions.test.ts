@@ -39,6 +39,7 @@ describe('ROLE_ALLOWED_DOMAINS', () => {
     for (const name of ACTIVE_PERMISSION_NAMES) {
       expect(name).not.toMatch(/^(replicate|reorder|delete_any|restore_any|force_delete_any):/);
     }
+    expect(ACTIVE_PERMISSION_SET.has(PERMISSIONS.WIDGET_UNIT_ACTIVITY)).toBe(true);
     expect(PERMISSION_GROUP_META['research_permit_request']?.label).toBe(
       'Izin Penelitian Mahasiswa',
     );

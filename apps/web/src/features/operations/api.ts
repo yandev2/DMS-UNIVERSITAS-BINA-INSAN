@@ -87,6 +87,24 @@ export interface DashboardData {
       monthly: number;
       pendingReview: number;
     };
+    unitActivityChart: {
+      scope: 'global' | 'subtree' | 'unit';
+      totals: {
+        documents: number;
+        incomingLetters: number;
+        outgoingLetters: number;
+        all: number;
+      };
+      units: Array<{
+        unitId: number;
+        unitCode: string;
+        unitName: string;
+        documents: number;
+        incomingLetters: number;
+        outgoingLetters: number;
+        total: number;
+      }>;
+    } | null;
   };
 }
 
