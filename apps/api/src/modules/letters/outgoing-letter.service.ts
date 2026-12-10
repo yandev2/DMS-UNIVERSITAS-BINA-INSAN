@@ -54,6 +54,7 @@ import {
 import {
   checkLibreOfficeAvailable,
   convertDocxToPdfWithLibreOffice,
+  renderDocxTemplate,
 } from '../../core/pdf-docx/docx-processor.js';
 import { stampPdfWithQr } from '../../core/pdf-docx/pdf-stamper.js';
 import {
@@ -203,10 +204,17 @@ async function tryStampOutgoingFile(params: {
   if (params.extension === 'pdf') {
     pdfBuffer = params.sourceBuffer;
   } else if (params.extension === 'docx') {
+    const dateLabel = params.letterDate.toISOString().slice(0, 10);
+    const verifyUrl = buildOutgoingLetterUrl(params.letterId);
+    const renderedDocx = renderDocxTemplate(params.sourceBuffer, {
+      NOMOR_SURAT: params.letterNumber,
+      TANGGAL_SAH: dateLabel,
+      VERIFY_URL: verifyUrl,
+    });
     const loStatus = await checkLibreOfficeAvailable();
     if (loStatus.available) {
       try {
-        pdfBuffer = await convertDocxToPdfWithLibreOffice(params.sourceBuffer);
+        pdfBuffer = await convertDocxToPdfWithLibreOffice(renderedDocx);
       } catch {
         pdfBuffer = null;
       }
@@ -1306,8 +1314,17 @@ export async function streamOrDownloadOutgoing(
     throw new NotFoundError('Berkas surat keluar belum diunggah.');
   }
 
-  const buffer = await readStorageFile('private', relPath);
+  let buffer = await readStorageFile('private', relPath);
   const ext = path.extname(relPath).toLowerCase();
+
+  if (mode === 'download-word' && ext === '.docx' && detail.letterNumber) {
+    buffer = renderDocxTemplate(buffer, {
+      NOMOR_SURAT: detail.letterNumber,
+      TANGGAL_SAH: detail.letterDate,
+      VERIFY_URL: buildOutgoingLetterUrl(detail.id),
+    });
+  }
+
   const mimeType =
     ext === '.pdf'
       ? 'application/pdf'

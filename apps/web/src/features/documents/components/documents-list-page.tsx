@@ -5,6 +5,7 @@ import {
   getAllowedDomainsForRoles,
   PERMISSIONS,
   REMINDER_INTERVALS,
+  toRomanMonth,
   VISIBILITY_LEVELS,
   type DocumentStatus,
   type VisibilityLevel,
@@ -12,7 +13,9 @@ import {
 import type { ColumnDef } from '@tanstack/react-table';
 import {
   Building2,
+  Check,
   Clock,
+  Copy,
   Eye,
   FilePlus2,
   FileText,
@@ -22,6 +25,7 @@ import {
   Lock,
   RefreshCw,
   RotateCcw,
+  Sparkles,
   Trash2,
   UploadCloud,
 } from 'lucide-react';
@@ -53,6 +57,40 @@ import {
   useForceDeleteDocumentMutation,
   useRestoreDocumentMutation,
 } from '../api';
+
+const DEFAULT_WORD_NUMBER_FORMAT = '{seq}/UNIVBI.{unit}/{cat}/{roman_month}/{year}';
+
+const OPTIONAL_WORD_PLACEHOLDERS = [
+  { code: '{TANGGAL_SAH}', label: 'Tanggal Pengesahan' },
+  { code: '{PEJABAT}', label: 'Nama Pejabat Pengesah' },
+  { code: '{UUID}', label: 'Kode Verifikasi' },
+  { code: '{VERIFY_URL}', label: 'Tautan Verifikasi QR' },
+] as const;
+
+function buildWordNumberPreview(
+  template: string | null | undefined,
+  unitCode: string,
+  categoryCode: string,
+  issuedDate: string,
+): string {
+  const parsed = issuedDate ? new Date(`${issuedDate}T00:00:00`) : new Date();
+  const safeDate = Number.isNaN(parsed.getTime()) ? new Date() : parsed;
+  const year = String(safeDate.getFullYear());
+  const monthNum = safeDate.getMonth() + 1;
+  const month = String(monthNum).padStart(2, '0');
+  const romanMonth = toRomanMonth(monthNum);
+
+  return (template || DEFAULT_WORD_NUMBER_FORMAT)
+    .replace(/\{seq(?::(\d+))?\}/g, (_match, padRaw?: string) => {
+      const padWidth = padRaw ? Math.max(1, Math.min(10, Number(padRaw))) : 3;
+      return 'X'.repeat(padWidth);
+    })
+    .replace(/\{unit\}/g, unitCode)
+    .replace(/\{cat\}/g, categoryCode)
+    .replace(/\{roman_month\}/g, romanMonth)
+    .replace(/\{month\}/g, month)
+    .replace(/\{year\}/g, year);
+}
 
 type DocumentTab = 'all' | 'public' | 'internal' | 'confidential' | 'pending_me' | 'trash';
 
@@ -245,9 +283,32 @@ export function DocumentsListPage({ initialSearch }: { initialSearch?: Documents
     ? VISIBILITY_LEVELS
     : VISIBILITY_LEVELS.filter((v) => v !== 'confidential');
 
-  const selectedCategory = accessibleCategories.find((c) => String(c.id) === categoryId);
+  const [copiedWordCode, setCopiedWordCode] = useState<string | null>(null);
+
+  const selectedCategory = (categoriesQuery.data ?? []).find((c) => String(c.id) === categoryId);
   const effectiveUnitId = unitId || String(meQuery.data?.unit?.id ?? '');
   const selectedUnit = (unitsQuery.data ?? []).find((u) => String(u.id) === effectiveUnitId);
+  const wordNumberPreview =
+    selectedUnit && selectedCategory
+      ? buildWordNumberPreview(
+          selectedCategory.numberFormat,
+          selectedUnit.code,
+          selectedCategory.code,
+          issuedDate,
+        )
+      : null;
+
+  const handleCopyWordCode = async (code: string) => {
+    try {
+      await navigator.clipboard.writeText(code);
+      setCopiedWordCode(code);
+      window.setTimeout(() => {
+        setCopiedWordCode((current) => (current === code ? null : current));
+      }, 2000);
+    } catch {
+      // Abaikan jika clipboard diblokir browser
+    }
+  };
   const unitInstrument = selectedUnit?.accreditationInstrument ?? undefined;
   const criteriaQuery = useAccreditationCriteriaQuery(unitInstrument);
   const activeAcademicYear = (academicYearsQuery.data ?? []).find((y) => y.isActive);
@@ -662,6 +723,83 @@ export function DocumentsListPage({ initialSearch }: { initialSearch?: Documents
                       ))}
                     </Select>
                   </div>
+
+                  {selectedUnit && selectedCategory && !isManualNumber ? (
+                    <div className="space-y-2.5 rounded-lg border border-primary/30 bg-primary/5 p-3 sm:col-span-2">
+                      <div className="flex flex-wrap items-start justify-between gap-2">
+                        <div className="min-w-0 space-y-0.5">
+                          <div className="flex items-center gap-1.5 text-xs font-semibold text-primary">
+                            <Sparkles className="h-3.5 w-3.5 shrink-0" />
+                            <span>Kode Penomoran Otomatis Word (.docx)</span>
+                          </div>
+                          <p className="text-[11px] leading-relaxed text-muted-foreground">
+                            Tempelkan kode berikut pada naskah Word Anda agar sistem mengisi nomor
+                            resmi secara otomatis saat dokumen disahkan.
+                          </p>
+                        </div>
+                      </div>
+
+                      <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-border bg-card px-3 py-2">
+                        <div className="min-w-0">
+                          <code className="font-mono text-sm font-bold text-primary">
+                            {'{NOMOR_SURAT}'}
+                          </code>
+                          {wordNumberPreview ? (
+                            <div className="mt-0.5 truncate text-[11px] text-muted-foreground">
+                              Pratinjau nomor:{' '}
+                              <span className="font-mono font-medium text-foreground">
+                                {wordNumberPreview}
+                              </span>
+                            </div>
+                          ) : null}
+                        </div>
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant={copiedWordCode === '{NOMOR_SURAT}' ? 'secondary' : 'outline'}
+                          className="h-8 shrink-0 gap-1.5 text-xs"
+                          onClick={() => void handleCopyWordCode('{NOMOR_SURAT}')}
+                        >
+                          {copiedWordCode === '{NOMOR_SURAT}' ? (
+                            <>
+                              <Check className="h-3.5 w-3.5 text-success" />
+                              <span>Tersalin</span>
+                            </>
+                          ) : (
+                            <>
+                              <Copy className="h-3.5 w-3.5" />
+                              <span>Salin Kode</span>
+                            </>
+                          )}
+                        </Button>
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+                        <span className="text-[10.5px] font-medium text-muted-foreground">
+                          Variabel opsional:
+                        </span>
+                        {OPTIONAL_WORD_PLACEHOLDERS.map((item) => {
+                          const isCopied = copiedWordCode === item.code;
+                          return (
+                            <button
+                              key={item.code}
+                              type="button"
+                              title={`Salin ${item.code} (${item.label})`}
+                              onClick={() => void handleCopyWordCode(item.code)}
+                              className="inline-flex items-center gap-1 rounded border border-border bg-card px-2 py-0.5 font-mono text-[10.5px] text-foreground transition-colors hover:border-primary/50 hover:text-primary"
+                            >
+                              <span>{item.code}</span>
+                              {isCopied ? (
+                                <Check className="h-2.5 w-2.5 text-success" />
+                              ) : (
+                                <Copy className="h-2.5 w-2.5 text-muted-foreground" />
+                              )}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  ) : null}
 
                   <div className="space-y-1">
                     <Label htmlFor="doc-issued">Tanggal Terbit *</Label>

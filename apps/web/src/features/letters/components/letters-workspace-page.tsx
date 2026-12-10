@@ -4,15 +4,19 @@ import type { ColumnDef } from '@tanstack/react-table';
 import {
   ArrowDownLeft,
   ArrowUpRight,
+  Check,
+  Copy,
   Eye,
   Hash,
   MailCheck,
   Plus,
   RotateCcw,
+  Sparkles,
   Trash2,
 } from 'lucide-react';
 import {
   PERMISSIONS,
+  toRomanMonth,
   type IncomingLetterStatus,
   type LetterPriority,
   type OutgoingLetterStatus,
@@ -55,6 +59,19 @@ import {
 } from '../api';
 import { incomingStatusMeta, outgoingStatusMeta, priorityMeta } from '../status-helpers';
 import { CorrespondencePicker, type SelectedCorrespondenceLink } from './correspondence-picker';
+
+const OPTIONAL_OUTGOING_WORD_PLACEHOLDERS = [
+  { code: '{TANGGAL_SAH}', label: 'Tanggal Surat' },
+  { code: '{VERIFY_URL}', label: 'Tautan Detail Surat' },
+] as const;
+
+function buildOutgoingWordNumberPreview(unitCode: string, letterDate: string): string {
+  const parsed = letterDate ? new Date(`${letterDate}T00:00:00`) : new Date();
+  const safeDate = Number.isNaN(parsed.getTime()) ? new Date() : parsed;
+  const year = String(safeDate.getFullYear());
+  const romanMonth = toRomanMonth(safeDate.getMonth() + 1);
+  return `XXX/UNIVBI.${unitCode}/SKL/${romanMonth}/${year}`;
+}
 
 type ActiveTab = 'incoming' | 'outgoing' | 'trash';
 type TrashLetterKind = 'incoming' | 'outgoing';
@@ -1978,11 +1995,27 @@ function CreateOutgoingModal(props: {
   const [correspondence, setCorrespondence] = useState<SelectedCorrespondenceLink | null>(null);
   const [file, setFile] = useState<File | null>(null);
   const [errMsg, setErrMsg] = useState<string | null>(null);
+  const [copiedWordCode, setCopiedWordCode] = useState<string | null>(null);
 
   const selectedUnit = props.units.find((u) => String(u.id) === unitId);
   const unitInstrument = selectedUnit?.accreditationInstrument ?? undefined;
   const unitCriteriaQuery = useAccreditationCriteriaQuery(unitInstrument);
   const filteredCriteria = unitCriteriaQuery.data ?? [];
+  const wordNumberPreview = selectedUnit
+    ? buildOutgoingWordNumberPreview(selectedUnit.code, letterDate)
+    : null;
+
+  const handleCopyWordCode = async (code: string) => {
+    try {
+      await navigator.clipboard.writeText(code);
+      setCopiedWordCode(code);
+      window.setTimeout(() => {
+        setCopiedWordCode((current) => (current === code ? null : current));
+      }, 2000);
+    } catch {
+      // Abaikan jika clipboard diblokir browser
+    }
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -2068,6 +2101,79 @@ function CreateOutgoingModal(props: {
             />
           </div>
         </div>
+
+        {selectedUnit ? (
+          <div className="space-y-2.5 rounded-lg border border-primary/30 bg-primary/5 p-3">
+            <div className="min-w-0 space-y-0.5">
+              <div className="flex items-center gap-1.5 text-xs font-semibold text-primary">
+                <Sparkles className="h-3.5 w-3.5 shrink-0" />
+                <span>Kode Penomoran Otomatis Word (.docx)</span>
+              </div>
+              <p className="text-[11px] leading-relaxed text-muted-foreground">
+                Tempelkan kode berikut pada naskah Word Anda agar sistem mengisi nomor surat keluar
+                resmi secara otomatis saat diterbitkan.
+              </p>
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-border bg-card px-3 py-2">
+              <div className="min-w-0">
+                <code className="font-mono text-sm font-bold text-primary">{'{NOMOR_SURAT}'}</code>
+                {wordNumberPreview ? (
+                  <div className="mt-0.5 truncate text-[11px] text-muted-foreground">
+                    Pratinjau nomor:{' '}
+                    <span className="font-mono font-medium text-foreground">
+                      {wordNumberPreview}
+                    </span>
+                  </div>
+                ) : null}
+              </div>
+              <Button
+                type="button"
+                size="sm"
+                variant={copiedWordCode === '{NOMOR_SURAT}' ? 'secondary' : 'outline'}
+                className="h-8 shrink-0 gap-1.5 text-xs"
+                onClick={() => void handleCopyWordCode('{NOMOR_SURAT}')}
+              >
+                {copiedWordCode === '{NOMOR_SURAT}' ? (
+                  <>
+                    <Check className="h-3.5 w-3.5 text-success" />
+                    <span>Tersalin</span>
+                  </>
+                ) : (
+                  <>
+                    <Copy className="h-3.5 w-3.5" />
+                    <span>Salin Kode</span>
+                  </>
+                )}
+              </Button>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+              <span className="text-[10.5px] font-medium text-muted-foreground">
+                Variabel opsional:
+              </span>
+              {OPTIONAL_OUTGOING_WORD_PLACEHOLDERS.map((item) => {
+                const isCopied = copiedWordCode === item.code;
+                return (
+                  <button
+                    key={item.code}
+                    type="button"
+                    title={`Salin ${item.code} (${item.label})`}
+                    onClick={() => void handleCopyWordCode(item.code)}
+                    className="inline-flex items-center gap-1 rounded border border-border bg-card px-2 py-0.5 font-mono text-[10.5px] text-foreground transition-colors hover:border-primary/50 hover:text-primary"
+                  >
+                    <span>{item.code}</span>
+                    {isCopied ? (
+                      <Check className="h-2.5 w-2.5 text-success" />
+                    ) : (
+                      <Copy className="h-2.5 w-2.5 text-muted-foreground" />
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        ) : null}
 
         <div className="grid gap-3 sm:grid-cols-2">
           <div className="space-y-1">
