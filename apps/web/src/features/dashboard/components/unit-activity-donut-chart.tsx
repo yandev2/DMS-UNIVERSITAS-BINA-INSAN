@@ -216,10 +216,10 @@ export function UnitActivityDonutChart({
   });
 
   return (
-    <Card className={cn('overflow-hidden', className)}>
+    <Card className={cn('min-w-0 overflow-hidden', className)}>
       <CardHeader className="space-y-3 pb-4">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-          <div className="space-y-1">
+          <div className="min-w-0 space-y-1">
             <div className="flex flex-wrap items-center gap-2">
               <CardTitle className="flex items-center gap-2">
                 <PieChart className="h-4 w-4 text-primary" />
@@ -240,7 +240,7 @@ export function UnitActivityDonutChart({
           <div
             role="tablist"
             aria-label="Filter metrik aktivitas unit"
-            className="inline-flex flex-wrap items-center gap-1 rounded-lg border border-border bg-muted/40 p-1"
+            className="inline-flex w-full flex-wrap items-center gap-1 rounded-lg border border-border bg-muted/40 p-1 sm:w-auto"
           >
             {METRIC_ORDER.map((metricId) => {
               const isSelected = metric === metricId;
@@ -327,8 +327,8 @@ export function UnitActivityDonutChart({
         ) : (
           <div className="grid items-center gap-6 lg:grid-cols-12">
             {/* Donut SVG Interaktif */}
-            <div className="flex flex-col items-center justify-center lg:col-span-5">
-              <div className="relative h-72 w-72 sm:h-80 sm:w-80 lg:h-[340px] lg:w-[340px]">
+            <div className="flex min-w-0 flex-col items-center justify-center lg:col-span-5">
+              <div className="relative aspect-square w-full max-w-[260px] sm:max-w-[300px] lg:max-w-[340px]">
                 <svg
                   viewBox="0 0 260 260"
                   role="img"
@@ -417,10 +417,10 @@ export function UnitActivityDonutChart({
             </div>
 
             {/* Peringkat & Legenda Interaktif */}
-            <div className="space-y-2 lg:col-span-7">
-              <div className="flex items-center justify-between text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
-                <span>Peringkat Keaktifan Unit</span>
-                <span>Jumlah &amp; Proporsi</span>
+            <div className="min-w-0 space-y-2 lg:col-span-7">
+              <div className="flex items-center justify-between gap-2 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+                <span className="truncate">Peringkat Keaktifan Unit</span>
+                <span className="shrink-0">Jumlah &amp; Proporsi</span>
               </div>
 
               <div className="space-y-1.5">

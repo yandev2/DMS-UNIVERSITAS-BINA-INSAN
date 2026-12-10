@@ -667,7 +667,7 @@ export function AdminShell({ children }: AdminShellProps) {
           </div>
         </header>
 
-        <main className="flex-1 p-4 lg:p-6">
+        <main className="min-w-0 flex-1 overflow-x-clip p-4 lg:p-6">
           {meQuery.isPending ? (
             <div className="py-12 text-center text-sm text-muted-foreground">
               Memeriksa sesi autentikasi...

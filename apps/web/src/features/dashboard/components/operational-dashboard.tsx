@@ -107,7 +107,7 @@ export function OperationalDashboard() {
   ];
 
   return (
-    <div className="space-y-6">
+    <div className="min-w-0 space-y-6">
       {/* ======================== ZONA ATAS: REAL-TIME OPERATIONAL ======================== */}
       {canWelcomeBanner || canQuickActions ? (
         <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between md:gap-6">
@@ -318,11 +318,11 @@ export function OperationalDashboard() {
                 <div className="grid items-stretch gap-4 lg:grid-cols-12">
                   {canArchiveRadar ? (
                     <Card
-                      className={`flex flex-col ${canPendingApprovals ? 'lg:col-span-7' : 'lg:col-span-12'}`}
+                      className={`flex min-w-0 flex-col overflow-hidden ${canPendingApprovals ? 'lg:col-span-7' : 'lg:col-span-12'}`}
                     >
                       <CardHeader className="pb-4">
                         <div className="flex flex-wrap items-start justify-between gap-2">
-                          <div>
+                          <div className="min-w-0">
                             <CardTitle className="flex items-center gap-2">
                               <AlertTriangle className="h-4 w-4 text-warning" />
                               Radar Kelengkapan Arsip (Real-Time)
@@ -349,7 +349,7 @@ export function OperationalDashboard() {
                         <Link
                           to="/admin/letters"
                           search={{ tab: 'incoming', missingFile: true }}
-                          className="group flex items-center justify-between gap-2 rounded-lg border border-border/80 bg-muted/20 p-2.5 transition-all hover:border-warning-border hover:bg-accent/40"
+                          className="group flex min-w-0 items-center justify-between gap-2 rounded-lg border border-border/80 bg-muted/20 p-2.5 transition-all hover:border-warning-border hover:bg-accent/40"
                         >
                           <div className="flex min-w-0 items-center gap-2.5">
                             <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-warning-bg text-warning">
@@ -378,7 +378,7 @@ export function OperationalDashboard() {
                         <Link
                           to="/admin/letters"
                           search={{ tab: 'outgoing', status: 'waiting_signature' }}
-                          className="group flex items-center justify-between gap-2 rounded-lg border border-border/80 bg-muted/20 p-2.5 transition-all hover:border-info-border hover:bg-accent/40"
+                          className="group flex min-w-0 items-center justify-between gap-2 rounded-lg border border-border/80 bg-muted/20 p-2.5 transition-all hover:border-info-border hover:bg-accent/40"
                         >
                           <div className="flex min-w-0 items-center gap-2.5">
                             <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-info-bg text-info">
@@ -407,7 +407,7 @@ export function OperationalDashboard() {
                         <Link
                           to="/admin/documents"
                           search={{ status: 'waiting_signature' }}
-                          className="group flex items-center justify-between gap-2 rounded-lg border border-border/80 bg-muted/20 p-2.5 transition-all hover:border-violet-border hover:bg-accent/40"
+                          className="group flex min-w-0 items-center justify-between gap-2 rounded-lg border border-border/80 bg-muted/20 p-2.5 transition-all hover:border-violet-border hover:bg-accent/40"
                         >
                           <div className="flex min-w-0 items-center gap-2.5">
                             <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-violet-bg text-violet">
@@ -436,7 +436,7 @@ export function OperationalDashboard() {
                         <Link
                           to="/admin/documents"
                           search={{ status: 'approved' }}
-                          className="group flex items-center justify-between gap-2 rounded-lg border border-border/80 bg-muted/20 p-2.5 transition-all hover:border-orange-border hover:bg-accent/40"
+                          className="group flex min-w-0 items-center justify-between gap-2 rounded-lg border border-border/80 bg-muted/20 p-2.5 transition-all hover:border-orange-border hover:bg-accent/40"
                         >
                           <div className="flex min-w-0 items-center gap-2.5">
                             <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-orange-bg text-orange">
@@ -465,7 +465,7 @@ export function OperationalDashboard() {
                         <Link
                           to="/admin/documents"
                           search={{ status: 'expired' }}
-                          className={`group flex items-center justify-between gap-2 rounded-lg border p-2.5 transition-all sm:col-span-2 ${
+                          className={`group flex min-w-0 items-center justify-between gap-2 rounded-lg border p-2.5 transition-all sm:col-span-2 ${
                             data.zoneTop.radar.documentsExpired > 0
                               ? 'border-destructive/40 bg-destructive/8 hover:bg-destructive/15'
                               : 'border-border/80 bg-muted/20 hover:border-destructive/30 hover:bg-accent/40'
@@ -509,11 +509,11 @@ export function OperationalDashboard() {
 
                   {canPendingApprovals ? (
                     <Card
-                      className={`flex flex-col ${canArchiveRadar ? 'lg:col-span-5' : 'lg:col-span-12'}`}
+                      className={`flex min-w-0 flex-col overflow-hidden ${canArchiveRadar ? 'lg:col-span-5' : 'lg:col-span-12'}`}
                     >
                       <CardHeader className="pb-4">
-                        <div className="flex items-start justify-between gap-2">
-                          <div>
+                        <div className="flex flex-wrap items-start justify-between gap-2">
+                          <div className="min-w-0">
                             <CardTitle className="flex items-center gap-2">
                               <ClipboardCheck className="h-4 w-4 text-primary" />
                               Top 5 Persetujuan Menunggu
@@ -552,7 +552,7 @@ export function OperationalDashboard() {
                                 key={`${item.documentId}-${item.stepOrder}`}
                                 className="flex items-center justify-between gap-2.5 py-2 first:pt-0 last:pb-0"
                               >
-                                <div className="min-w-0">
+                                <div className="min-w-0 flex-1">
                                   <Link
                                     to="/admin/documents/$id"
                                     params={{ id: String(item.documentId) }}
@@ -561,7 +561,7 @@ export function OperationalDashboard() {
                                   >
                                     {item.title}
                                   </Link>
-                                  <div className="mt-0.5 flex items-center gap-1.5 text-[10px] text-muted-foreground">
+                                  <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[10px] text-muted-foreground">
                                     <span className="rounded bg-muted px-1 py-0.5 font-mono text-[10px] font-medium text-foreground">
                                       {item.unitCode}
                                     </span>
@@ -603,12 +603,12 @@ export function OperationalDashboard() {
                   </p>
                 </div>
 
-                <div className="flex flex-wrap items-center gap-2">
+                <div className="grid grid-cols-2 gap-2 sm:flex sm:items-center">
                   <Select
                     aria-label="Filter Tahun Analitik"
                     value={String(selectedYear)}
                     onChange={(e) => setSelectedYear(Number(e.target.value))}
-                    className="w-36"
+                    className="w-full min-w-0 sm:w-36"
                   >
                     {yearOptions.map((y) => (
                       <option key={y} value={y}>
@@ -622,7 +622,7 @@ export function OperationalDashboard() {
                     onChange={(e) =>
                       setSelectedMonth(e.target.value ? Number(e.target.value) : undefined)
                     }
-                    className="w-48"
+                    className="w-full min-w-0 sm:w-48"
                   >
                     {MONTH_OPTIONS.map((m) => (
                       <option key={m.label} value={m.value}>
@@ -706,24 +706,24 @@ export function OperationalDashboard() {
 
                   {canLifecycleStats || canPostOverview ? (
                     <div
-                      className={`space-y-4 ${canAnnualChart ? 'lg:col-span-5' : 'lg:col-span-12'}`}
+                      className={`min-w-0 space-y-4 ${canAnnualChart ? 'lg:col-span-5' : 'lg:col-span-12'}`}
                     >
                       {canLifecycleStats ? (
-                        <Card>
+                        <Card className="min-w-0 overflow-hidden">
                           <CardHeader className="pb-3">
                             <CardTitle className="flex items-center gap-2">
-                              <Sparkles className="h-4 w-4 text-primary" />
+                              <Sparkles className="h-4 w-4 shrink-0 text-primary" />
                               Distribusi Siklus Hidup Dokumen
                             </CardTitle>
                           </CardHeader>
-                          <CardContent className="grid grid-cols-2 gap-2 text-xs">
+                          <CardContent className="grid grid-cols-1 gap-2 text-xs sm:grid-cols-2">
                             {Object.entries(LIFECYCLE_LABELS).map(([key, label]) => (
                               <div
                                 key={key}
-                                className="flex items-center justify-between rounded border border-border px-2.5 py-1.5"
+                                className="flex min-w-0 items-center justify-between gap-2 rounded border border-border px-2.5 py-1.5"
                               >
-                                <span className="text-muted-foreground">{label}</span>
-                                <span className="font-semibold">
+                                <span className="truncate text-muted-foreground">{label}</span>
+                                <span className="shrink-0 font-semibold tabular-nums">
                                   {data.zoneAnalytics.lifecycleStats[key] ?? 0}
                                 </span>
                               </div>
@@ -733,7 +733,7 @@ export function OperationalDashboard() {
                       ) : null}
 
                       {canPostOverview ? (
-                        <Card>
+                        <Card className="min-w-0 overflow-hidden">
                           <CardHeader className="pb-3">
                             <CardTitle className="flex items-center gap-2">
                               <Newspaper className="h-4 w-4 text-primary" />
