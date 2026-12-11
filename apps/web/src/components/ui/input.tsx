@@ -1,9 +1,9 @@
-import type { ChangeEvent, InputHTMLAttributes } from 'react';
+import type { ChangeEvent, ComponentProps } from 'react';
 import { cn } from '@/lib/utils';
 import { DatePicker } from './date-picker';
 import { TimePicker } from './time-picker';
 
-export type InputProps = InputHTMLAttributes<HTMLInputElement>;
+export type InputProps = ComponentProps<'input'>;
 
 export function Input({ className, type = 'text', value, onChange, ...props }: InputProps) {
   if (type === 'date') {

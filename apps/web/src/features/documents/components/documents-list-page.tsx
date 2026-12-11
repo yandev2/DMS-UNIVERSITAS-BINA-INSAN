@@ -1,11 +1,12 @@
 import { useState, type FormEvent } from 'react';
 import { Link, useNavigate } from '@tanstack/react-router';
 import {
+  DEFAULT_NUMBER_FORMAT,
   DOCUMENT_STATUSES,
+  formatDocumentNumber,
   getAllowedDomainsForRoles,
   PERMISSIONS,
   REMINDER_INTERVALS,
-  toRomanMonth,
   VISIBILITY_LEVELS,
   type DocumentStatus,
   type VisibilityLevel,
@@ -58,8 +59,6 @@ import {
   useRestoreDocumentMutation,
 } from '../api';
 
-const DEFAULT_WORD_NUMBER_FORMAT = '{seq}/UNIVBI.{unit}/{cat}/{roman_month}/{year}';
-
 const OPTIONAL_WORD_PLACEHOLDERS = [
   { code: '{TANGGAL_SAH}', label: 'Tanggal Pengesahan' },
   { code: '{PEJABAT}', label: 'Nama Pejabat Pengesah' },
@@ -69,27 +68,20 @@ const OPTIONAL_WORD_PLACEHOLDERS = [
 
 function buildWordNumberPreview(
   template: string | null | undefined,
-  unitCode: string,
+  unit: { code: string; parentUnitCode?: string | null; materializedPath?: string | null },
   categoryCode: string,
   issuedDate: string,
 ): string {
   const parsed = issuedDate ? new Date(`${issuedDate}T00:00:00`) : new Date();
   const safeDate = Number.isNaN(parsed.getTime()) ? new Date() : parsed;
-  const year = String(safeDate.getFullYear());
-  const monthNum = safeDate.getMonth() + 1;
-  const month = String(monthNum).padStart(2, '0');
-  const romanMonth = toRomanMonth(monthNum);
-
-  return (template || DEFAULT_WORD_NUMBER_FORMAT)
-    .replace(/\{seq(?::(\d+))?\}/g, (_match, padRaw?: string) => {
-      const padWidth = padRaw ? Math.max(1, Math.min(10, Number(padRaw))) : 3;
-      return 'X'.repeat(padWidth);
-    })
-    .replace(/\{unit\}/g, unitCode)
-    .replace(/\{cat\}/g, categoryCode)
-    .replace(/\{roman_month\}/g, romanMonth)
-    .replace(/\{month\}/g, month)
-    .replace(/\{year\}/g, year);
+  return formatDocumentNumber(template || DEFAULT_NUMBER_FORMAT, {
+    sequenceNumber: 'placeholder',
+    unitCode: unit.code,
+    parentUnitCode: unit.parentUnitCode ?? null,
+    materializedPath: unit.materializedPath ?? null,
+    categoryCode,
+    date: safeDate,
+  });
 }
 
 type DocumentTab = 'all' | 'public' | 'internal' | 'confidential' | 'pending_me' | 'trash';
@@ -288,11 +280,18 @@ export function DocumentsListPage({ initialSearch }: { initialSearch?: Documents
   const selectedCategory = (categoriesQuery.data ?? []).find((c) => String(c.id) === categoryId);
   const effectiveUnitId = unitId || String(meQuery.data?.unit?.id ?? '');
   const selectedUnit = (unitsQuery.data ?? []).find((u) => String(u.id) === effectiveUnitId);
+  const selectedParentUnit = selectedUnit?.parentId
+    ? (unitsQuery.data ?? []).find((u) => u.id === selectedUnit.parentId)
+    : undefined;
   const wordNumberPreview =
     selectedUnit && selectedCategory
       ? buildWordNumberPreview(
           selectedCategory.numberFormat,
-          selectedUnit.code,
+          {
+            code: selectedUnit.code,
+            parentUnitCode: selectedParentUnit?.code ?? null,
+            materializedPath: selectedUnit.materializedPath,
+          },
           selectedCategory.code,
           issuedDate,
         )

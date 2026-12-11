@@ -1,4 +1,9 @@
 import { describe, expect, it } from 'vitest';
+import {
+  createDocumentCategorySchema,
+  HIERARCHY_NUMBER_FORMAT,
+  validateDocumentNumberFormat,
+} from '@dms/shared';
 import { buildStandardDocumentPath, buildStandardLetterPath } from '../files/document-naming.js';
 import { DEFAULT_NUMBER_FORMAT, formatDocumentNumber } from './document-numbering.js';
 
@@ -49,5 +54,94 @@ describe('Document Naming & Numbering Engine', () => {
       date: new Date('2026-02-10T00:00:00Z'),
     });
     expect(pad4).toBe('0012/BAAK/02/2026');
+  });
+
+  it('resolves {unit_hierarchy}, {parent_unit}, and {unit_path} across root, level-2, and nested units (Opsi A)', () => {
+    const date = new Date('2026-12-11T00:00:00Z');
+
+    // Prodi TI di bawah FIT (sub-unit non-root -> FIT/TI)
+    const prodiNumber = formatDocumentNumber(HIERARCHY_NUMBER_FORMAT, {
+      sequenceNumber: 1,
+      unitCode: 'TI',
+      parentUnitCode: 'FIT',
+      materializedPath: 'REKTORAT.FIT.TI',
+      categoryCode: 'SK',
+      date,
+    });
+    expect(prodiNumber).toBe('001/UNIVBI.FIT/TI/SK/XII/2026');
+
+    // Biro BAAK di bawah WAREK1 (sub-unit non-root -> WAREK1/BAAK)
+    const bureauNumber = formatDocumentNumber(HIERARCHY_NUMBER_FORMAT, {
+      sequenceNumber: 5,
+      unitCode: 'BAAK',
+      parentUnitCode: 'WAREK1',
+      materializedPath: 'REKTORAT.WAREK1.BAAK',
+      categoryCode: 'BA',
+      date,
+    });
+    expect(bureauNumber).toBe('005/UNIVBI.WAREK1/BAAK/BA/XII/2026');
+
+    // Unit level-2 langsung di bawah REKTORAT (HUMAS -> tetap HUMAS tanpa dobel REKTORAT/)
+    const level2Number = formatDocumentNumber(HIERARCHY_NUMBER_FORMAT, {
+      sequenceNumber: 9,
+      unitCode: 'HUMAS',
+      parentUnitCode: 'REKTORAT',
+      materializedPath: 'REKTORAT.HUMAS',
+      categoryCode: 'ND',
+      date,
+    });
+    expect(level2Number).toBe('009/UNIVBI.HUMAS/ND/XII/2026');
+
+    // Root REKTORAT -> tetap REKTORAT
+    const rootNumber = formatDocumentNumber(HIERARCHY_NUMBER_FORMAT, {
+      sequenceNumber: 3,
+      unitCode: 'REKTORAT',
+      parentUnitCode: null,
+      materializedPath: 'REKTORAT',
+      categoryCode: 'SK',
+      date,
+    });
+    expect(rootNumber).toBe('003/UNIVBI.REKTORAT/SK/XII/2026');
+
+    // Placeholder Word preview & token terpisah {parent_unit}-{unit}
+    const wordPreview = formatDocumentNumber(
+      '{seq}/UNIVBI.{parent_unit}-{unit}/{cat}/{roman_month}/{year}',
+      {
+        sequenceNumber: 'placeholder',
+        unitCode: 'TI',
+        parentUnitCode: 'FIT',
+        materializedPath: 'REKTORAT.FIT.TI',
+        categoryCode: 'ARSIP',
+        date,
+      },
+    );
+    expect(wordPreview).toBe('XXX/UNIVBI.FIT-TI/ARSIP/XII/2026');
+  });
+
+  it('validates document numberFormat tokens and rejects missing {seq} or unknown typos', () => {
+    expect(validateDocumentNumberFormat(HIERARCHY_NUMBER_FORMAT).valid).toBe(true);
+    expect(validateDocumentNumberFormat('{seq:4}/UNIVBI.{unit_path}/{cat}/{year}').valid).toBe(
+      true,
+    );
+
+    const noSeq = validateDocumentNumberFormat('UNIVBI.{unit}/{cat}/{year}');
+    expect(noSeq.valid).toBe(false);
+    expect(noSeq.hasSeq).toBe(false);
+
+    const typo = validateDocumentNumberFormat('{seq}/UNIVBI.{unitt}/{cat}/{tahun}');
+    expect(typo.valid).toBe(false);
+    expect(typo.unknownTokens).toEqual(['{unitt}', '{tahun}']);
+
+    const unbalanced = validateDocumentNumberFormat('{seq}/UNIVBI.{unit/{cat}');
+    expect(unbalanced.valid).toBe(false);
+
+    // Pastikan schema Zod kategori dokumen juga menolak format invalid
+    const parsedInvalid = createDocumentCategorySchema.safeParse({
+      name: 'Tes Kategori',
+      slug: 'tes-kategori',
+      code: 'TES',
+      numberFormat: 'UNIVBI.{unit}/{cat}',
+    });
+    expect(parsedInvalid.success).toBe(false);
   });
 });

@@ -9,4 +9,5 @@ export * from './schemas/research-permit.js';
 export * from './schemas/borang.js';
 export * from './schemas/post.js';
 export * from './schemas/operations.js';
+export * from './utils/document-numbering.js';
 export * from './utils/spreadsheet-sanitizer.js';

@@ -1,8 +1,9 @@
-import { useMemo, useState, type FormEvent } from 'react';
+import { useMemo, useRef, useState, type FormEvent } from 'react';
 import {
   APPROVER_ROLES,
   CATEGORY_DOMAINS,
   createDocumentCategorySchema,
+  DEFAULT_NUMBER_FORMAT,
   STAMPING_POSITIONS,
   updateDocumentCategorySchema,
   VISIBILITY_LEVELS,
@@ -33,6 +34,7 @@ import {
   useUnitsQuery,
   useUpdateDocumentCategoryMutation,
 } from '../api';
+import { NumberFormatGuide } from './number-format-guide';
 
 interface FlowDraft {
   approverRole: ApproverRole;
@@ -138,9 +140,8 @@ export function CategoriesPage() {
   const [slug, setSlug] = useState('');
   const [code, setCode] = useState('');
   const [domain, setDomain] = useState<CategoryDomain>('general');
-  const [numberFormat, setNumberFormat] = useState(
-    '{seq}/UNIVBI.{unit}/{cat}/{roman_month}/{year}',
-  );
+  const [numberFormat, setNumberFormat] = useState(DEFAULT_NUMBER_FORMAT);
+  const formatInputRef = useRef<HTMLInputElement>(null);
   const [defaultVisibility, setDefaultVisibility] = useState<VisibilityLevel>('internal');
   const [stampPosition, setStampPosition] = useState<StampingPosition>('footer');
   const [description, setDescription] = useState('');
@@ -289,13 +290,30 @@ export function CategoriesPage() {
     },
   ];
 
+  const handleInsertFormatToken = (token: string) => {
+    const inputEl = formatInputRef.current;
+    if (!inputEl) {
+      setNumberFormat((prev) => `${prev}${token}`);
+      return;
+    }
+    const start = inputEl.selectionStart ?? numberFormat.length;
+    const end = inputEl.selectionEnd ?? numberFormat.length;
+    const next = `${numberFormat.slice(0, start)}${token}${numberFormat.slice(end)}`;
+    setNumberFormat(next);
+    window.requestAnimationFrame(() => {
+      inputEl.focus();
+      const cursor = start + token.length;
+      inputEl.setSelectionRange(cursor, cursor);
+    });
+  };
+
   const resetForm = () => {
     setEditingCat(null);
     setName('');
     setSlug('');
     setCode('');
     setDomain('general');
-    setNumberFormat('{seq}/UNIVBI.{unit}/{cat}/{roman_month}/{year}');
+    setNumberFormat(DEFAULT_NUMBER_FORMAT);
     setDefaultVisibility('internal');
     setStampPosition('footer');
     setDescription('');
@@ -501,9 +519,11 @@ export function CategoriesPage() {
               <div className="space-y-1 lg:col-span-2">
                 <Label htmlFor="cat-format">Format Penomoran *</Label>
                 <Input
+                  ref={formatInputRef}
                   id="cat-format"
                   value={numberFormat}
                   onChange={(e) => setNumberFormat(e.target.value)}
+                  className="font-mono text-xs"
                   required
                 />
               </div>
@@ -534,6 +554,15 @@ export function CategoriesPage() {
                     </option>
                   ))}
                 </Select>
+              </div>
+              <div className="space-y-1 sm:col-span-2 lg:col-span-4">
+                <NumberFormatGuide
+                  value={numberFormat}
+                  categoryCode={code}
+                  units={unitsQuery.data ?? []}
+                  onChangeFormat={setNumberFormat}
+                  onInsertToken={handleInsertFormatToken}
+                />
               </div>
               <div className="space-y-1 sm:col-span-2 lg:col-span-4">
                 <Label htmlFor="cat-desc">Deskripsi</Label>

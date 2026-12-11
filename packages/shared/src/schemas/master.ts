@@ -8,6 +8,10 @@ import {
   UNIT_TYPES,
   VISIBILITY_LEVELS,
 } from '../enums/index.js';
+import {
+  DEFAULT_NUMBER_FORMAT,
+  validateDocumentNumberFormat,
+} from '../utils/document-numbering.js';
 
 // ======================== UNITS ========================
 export const createUnitSchema = z.object({
@@ -120,7 +124,16 @@ export const createDocumentCategorySchema = z.object({
     .trim()
     .min(3)
     .max(255)
-    .default('{seq}/UNIVBI.{unit}/{cat}/{roman_month}/{year}'),
+    .superRefine((val, ctx) => {
+      const res = validateDocumentNumberFormat(val);
+      if (!res.valid) {
+        ctx.addIssue({
+          code: 'custom',
+          message: res.errors[0] ?? 'Format penomoran dokumen tidak valid.',
+        });
+      }
+    })
+    .default(DEFAULT_NUMBER_FORMAT),
   requiresApproval: z.boolean().default(false),
   allowManualNumber: z.boolean().default(true),
   requiresWetSignature: z.boolean().default(false),

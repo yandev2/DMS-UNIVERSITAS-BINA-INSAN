@@ -7,38 +7,9 @@ import {
   researchPermitRequests,
   units,
 } from '@dms/db/schema';
-import { toRomanMonth } from '@dms/shared';
+import { DEFAULT_NUMBER_FORMAT, formatDocumentNumber, type NumberFormatParams } from '@dms/shared';
 
-export interface NumberFormatParams {
-  sequenceNumber: number;
-  unitCode: string;
-  categoryCode: string;
-  date: Date;
-}
-
-export const DEFAULT_NUMBER_FORMAT = '{seq}/UNIVBI.{unit}/{cat}/{roman_month}/{year}';
-
-/**
- * Memformat nomor dokumen/surat berdasarkan token:
- * `{seq}` (3 digit), `{seq:N}` (N digit), `{unit}`, `{cat}`, `{roman_month}`, `{month}`, `{year}`.
- */
-export function formatDocumentNumber(template: string, params: NumberFormatParams): string {
-  const year = String(params.date.getFullYear());
-  const monthNum = params.date.getMonth() + 1;
-  const month = String(monthNum).padStart(2, '0');
-  const romanMonth = toRomanMonth(monthNum);
-
-  return template
-    .replace(/\{seq(?::(\d+))?\}/g, (_match, padRaw?: string) => {
-      const padWidth = padRaw ? Math.max(1, Math.min(10, Number(padRaw))) : 3;
-      return String(params.sequenceNumber).padStart(padWidth, '0');
-    })
-    .replace(/\{unit\}/g, params.unitCode)
-    .replace(/\{cat\}/g, params.categoryCode)
-    .replace(/\{roman_month\}/g, romanMonth)
-    .replace(/\{month\}/g, month)
-    .replace(/\{year\}/g, year);
-}
+export { DEFAULT_NUMBER_FORMAT, formatDocumentNumber, type NumberFormatParams };
 
 type TxExecutor = Pick<Database, 'select' | 'execute'>;
 
@@ -78,6 +49,27 @@ export async function generateAtomicDocumentNumber(
     params.unitId,
   );
 
+  // Ambil metadata hierarki unit (parentId & materializedPath) untuk token {unit_hierarchy}/{parent_unit}/{unit_path}
+  const [unitRow] = await tx
+    .select({
+      code: units.code,
+      parentId: units.parentId,
+      materializedPath: units.materializedPath,
+    })
+    .from(units)
+    .where(eq(units.id, params.unitId))
+    .limit(1);
+
+  let parentUnitCode: string | null = null;
+  if (unitRow?.parentId) {
+    const [parentRow] = await tx
+      .select({ code: units.code })
+      .from(units)
+      .where(eq(units.id, unitRow.parentId))
+      .limit(1);
+    parentUnitCode = parentRow?.code ?? null;
+  }
+
   // Hitung sequence tertinggi TERMASUK baris soft-deleted (`withTrashed`) agar nomor tidak pernah dipakai ulang
   const [maxRow] = await tx
     .select({ maxSeq: max(documents.sequenceNumber) })
@@ -96,6 +88,8 @@ export async function generateAtomicDocumentNumber(
     const candidate = formatDocumentNumber(format, {
       sequenceNumber: nextSeq,
       unitCode: params.unitCode,
+      parentUnitCode,
+      materializedPath: unitRow?.materializedPath ?? null,
       categoryCode: params.categoryCode,
       date,
     });
