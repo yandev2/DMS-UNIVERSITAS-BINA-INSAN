@@ -54,8 +54,8 @@ export const researchPermitJobSchema = z.object({
 export const JOB_TIMEOUT_MS = {
   COMPRESS_PHOTO: 60_000,
   BULK_EXPORT: 5 * 60_000,
-  SYSTEM_BACKUP: 10 * 60_000,
-  SYSTEM_RESTORE: 10 * 60_000,
+  SYSTEM_BACKUP: 20 * 60_000,
+  SYSTEM_RESTORE: 20 * 60_000,
   SCHEDULER: 2 * 60_000,
   RESEARCH_PERMIT: 60_000,
 } as const;

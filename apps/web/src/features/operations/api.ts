@@ -1,9 +1,11 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import type {
-  BackupScheduleConfig,
-  CreateBackupInput,
-  CreateBulkExportInput,
-  RestoreBackupInput,
+import {
+  BACKUP_UPLOAD_DEFAULT_CHUNK_BYTES,
+  BACKUP_UPLOAD_MAX_BYTES,
+  type BackupScheduleConfig,
+  type CreateBackupInput,
+  type CreateBulkExportInput,
+  type RestoreBackupInput,
 } from '@dms/shared';
 import { API_BASE_URL } from '@/lib/env';
 
@@ -337,6 +339,14 @@ export interface SystemBackupJobStatus {
   updatedAt: string;
 }
 
+export interface ScheduledBackupLastRun {
+  slotKey: string;
+  runDateWib: string;
+  executedAt: string;
+  fileName: string;
+  mode: 'db_only' | 'full';
+}
+
 export function useBackupsQuery() {
   return useQuery({
     queryKey: operationsQueryKeys.backups,
@@ -346,6 +356,7 @@ export function useBackupsQuery() {
           archives: BackupArchiveItem[];
           schedule: BackupScheduleConfig;
           jobStatus?: SystemBackupJobStatus;
+          lastScheduledRun?: ScheduledBackupLastRun | null;
         };
       }>('/api/v1/system/backups');
       return res.data;
@@ -435,6 +446,204 @@ export function useTriggerSchedulerMutation() {
       return res.data;
     },
   });
+}
+
+export interface BackupUploadProgress {
+  phase: 'init' | 'uploading' | 'verifying';
+  uploadedBytes: number;
+  totalBytes: number;
+  chunkIndex: number;
+  totalChunks: number;
+  percent: number;
+  bytesPerSecond: number;
+}
+
+export interface UploadedBackupResult {
+  fileName: string;
+  sizeBytes: number;
+  mode: 'db_only' | 'full';
+  entryCount: number;
+  storageFileCount: number;
+}
+
+async function readUploadError(res: Response, fallback: string): Promise<string> {
+  try {
+    const body = (await res.json()) as { error?: { message?: string } };
+    if (body?.error?.message) return body.error.message;
+  } catch {
+    // ignore JSON parse failure
+  }
+  return `${fallback} (HTTP ${res.status})`;
+}
+
+async function abortServerUploadSession(uploadId: string): Promise<void> {
+  try {
+    await fetch(`${API_BASE_URL}/api/v1/system/backups/upload/${encodeURIComponent(uploadId)}`, {
+      method: 'DELETE',
+      credentials: 'include',
+    });
+  } catch {
+    // Abaikan kegagalan cleanup jaringan saat abort
+  }
+}
+
+/**
+ * Mengunggah berkas arsip backup eksternal (.zip) secara Resumable Chunked Upload (5 MB/chunk).
+ * Mendukung berkas hingga 10 GB, auto-retry 3x per chunk untuk kegagalan jaringan/5xx,
+ * progress real-time, serta pembatalan bersih melalui AbortSignal.
+ */
+export async function uploadBackupArchiveChunked(
+  file: File,
+  options: {
+    onProgress?: (progress: BackupUploadProgress) => void;
+    signal?: AbortSignal;
+  } = {},
+): Promise<UploadedBackupResult> {
+  if (!file.name.toLowerCase().endsWith('.zip')) {
+    throw new Error('Berkas backup wajib berformat .zip.');
+  }
+  if (file.size <= 0) {
+    throw new Error('Berkas backup tidak boleh kosong (0 byte).');
+  }
+  if (file.size > BACKUP_UPLOAD_MAX_BYTES) {
+    throw new Error(
+      'Ukuran berkas melebihi batas unggah browser (10 GB). Gunakan transfer langsung server-to-server (rsync).',
+    );
+  }
+
+  const chunkSizeBytes = BACKUP_UPLOAD_DEFAULT_CHUNK_BYTES;
+  const totalChunks = Math.ceil(file.size / chunkSizeBytes);
+  const startedAt = Date.now();
+
+  options.onProgress?.({
+    phase: 'init',
+    uploadedBytes: 0,
+    totalBytes: file.size,
+    chunkIndex: 0,
+    totalChunks,
+    percent: 0,
+    bytesPerSecond: 0,
+  });
+
+  const initRes = await fetch(`${API_BASE_URL}/api/v1/system/backups/upload/init`, {
+    method: 'POST',
+    credentials: 'include',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      fileName: file.name,
+      totalSizeBytes: file.size,
+      chunkSizeBytes,
+      totalChunks,
+    }),
+    signal: options.signal,
+  });
+
+  if (!initRes.ok) {
+    throw new Error(await readUploadError(initRes, 'Gagal memulai sesi unggah backup'));
+  }
+
+  const initBody = (await initRes.json()) as {
+    data: {
+      uploadId: string;
+      chunkSizeBytes: number;
+      totalChunks: number;
+      maxRetriesPerChunk: number;
+    };
+  };
+  const { uploadId, maxRetriesPerChunk } = initBody.data;
+  const maxRetries = Math.max(1, maxRetriesPerChunk ?? 3);
+
+  try {
+    for (let idx = 0; idx < totalChunks; idx++) {
+      if (options.signal?.aborted) {
+        throw new DOMException('Unggahan dibatalkan oleh pengguna.', 'AbortError');
+      }
+
+      const start = idx * chunkSizeBytes;
+      const end = Math.min(file.size, start + chunkSizeBytes);
+      const chunkBlob = file.slice(start, end);
+
+      let attempt = 0;
+      while (true) {
+        attempt++;
+        try {
+          const chunkRes = await fetch(
+            `${API_BASE_URL}/api/v1/system/backups/upload/${encodeURIComponent(uploadId)}/chunk/${idx}`,
+            {
+              method: 'PUT',
+              credentials: 'include',
+              headers: { 'Content-Type': 'application/octet-stream' },
+              body: chunkBlob,
+              signal: options.signal,
+            },
+          );
+
+          if (!chunkRes.ok) {
+            const isRetryable =
+              chunkRes.status >= 500 || chunkRes.status === 408 || chunkRes.status === 429;
+            const errMsg = await readUploadError(chunkRes, `Gagal mengunggah bagian #${idx + 1}`);
+            if (isRetryable && attempt < maxRetries) {
+              await new Promise((r) => window.setTimeout(r, attempt * 1000));
+              continue;
+            }
+            throw new Error(errMsg);
+          }
+          break;
+        } catch (err) {
+          if (err instanceof DOMException && err.name === 'AbortError') {
+            throw err;
+          }
+          if (attempt < maxRetries) {
+            await new Promise((r) => window.setTimeout(r, attempt * 1000));
+            continue;
+          }
+          throw err;
+        }
+      }
+
+      const uploadedBytes = end;
+      const elapsedSec = Math.max(0.1, (Date.now() - startedAt) / 1000);
+      const percent = Math.min(98, Math.round((uploadedBytes / file.size) * 98));
+      options.onProgress?.({
+        phase: 'uploading',
+        uploadedBytes,
+        totalBytes: file.size,
+        chunkIndex: idx + 1,
+        totalChunks,
+        percent,
+        bytesPerSecond: Math.round(uploadedBytes / elapsedSec),
+      });
+    }
+
+    options.onProgress?.({
+      phase: 'verifying',
+      uploadedBytes: file.size,
+      totalBytes: file.size,
+      chunkIndex: totalChunks,
+      totalChunks,
+      percent: 99,
+      bytesPerSecond: 0,
+    });
+
+    const completeRes = await fetch(
+      `${API_BASE_URL}/api/v1/system/backups/upload/${encodeURIComponent(uploadId)}/complete`,
+      {
+        method: 'POST',
+        credentials: 'include',
+        signal: options.signal,
+      },
+    );
+
+    if (!completeRes.ok) {
+      throw new Error(await readUploadError(completeRes, 'Validasi arsip backup gagal'));
+    }
+
+    const completeBody = (await completeRes.json()) as { data: UploadedBackupResult };
+    return completeBody.data;
+  } catch (err) {
+    await abortServerUploadSession(uploadId);
+    throw err;
+  }
 }
 
 // ======================== USER NOTIFICATIONS ========================

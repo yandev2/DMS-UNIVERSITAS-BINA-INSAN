@@ -274,16 +274,16 @@ export function PublicNewsListPage() {
                     to="/berita/$slug"
                     params={{ slug: spotlightPost.slug }}
                     tabIndex={-1}
-                    className="relative block overflow-hidden bg-muted/40 lg:col-span-6"
+                    className="relative block h-60 overflow-hidden bg-muted/40 sm:h-72 lg:col-span-6 lg:h-[340px]"
                   >
                     {resolveApiMediaUrl(spotlightPost.thumbnailUrl) ? (
                       <img
                         src={resolveApiMediaUrl(spotlightPost.thumbnailUrl) ?? ''}
                         alt={spotlightPost.title}
-                        className="h-60 w-full object-cover transition-transform duration-500 ease-out group-hover:scale-105 lg:h-full lg:min-h-[300px] motion-reduce:transition-none"
+                        className="h-full w-full object-cover object-center transition-transform duration-500 ease-out group-hover:scale-105 motion-reduce:transition-none"
                       />
                     ) : (
-                      <div className="flex h-60 w-full items-center justify-center text-muted-foreground lg:h-full lg:min-h-[300px]">
+                      <div className="flex h-full w-full items-center justify-center text-muted-foreground">
                         <Newspaper className="h-10 w-10 opacity-50" />
                       </div>
                     )}
@@ -369,7 +369,7 @@ export function PublicNewsListPage() {
                           <img
                             src={thumb}
                             alt={post.title}
-                            className="h-44 w-full object-cover transition-transform duration-500 ease-out group-hover:scale-105 motion-reduce:transition-none"
+                            className="h-44 w-full object-cover object-center transition-transform duration-500 ease-out group-hover:scale-105 motion-reduce:transition-none"
                             loading="lazy"
                           />
                         ) : (

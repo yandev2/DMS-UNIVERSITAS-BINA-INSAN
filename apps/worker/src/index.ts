@@ -85,9 +85,11 @@ if (!env.VALKEY_URL) {
           { pattern: '0 2 * * *', tz: 'Asia/Jakarta' },
           { name: 'run-scheduler', data: { jobName: 'cleanup-exports' } },
         ),
+        // Hapus key scheduler lama (hourly-backup-eval) jika masih tersimpan di Redis/Valkey produksi
+        schedulerQueue.removeJobScheduler('hourly-backup-eval').catch(() => {}),
         schedulerQueue.upsertJobScheduler(
-          'hourly-backup-eval',
-          { pattern: '0 * * * *', tz: 'Asia/Jakarta' },
+          'backup-schedule-eval',
+          { pattern: '*/5 * * * *', tz: 'Asia/Jakarta' },
           { name: 'run-scheduler', data: { jobName: 'scheduled-backup' } },
         ),
       ]);
@@ -160,7 +162,10 @@ if (!env.VALKEY_URL) {
           undefined,
           {
             token,
-            timeoutMs: JOB_TIMEOUT_MS.SCHEDULER,
+            timeoutMs:
+              payload.jobName === 'scheduled-backup'
+                ? JOB_TIMEOUT_MS.SYSTEM_BACKUP
+                : JOB_TIMEOUT_MS.SCHEDULER,
             requestId: payload.requestId,
             contextLabel: `Internal scheduler (${payload.jobName}) API`,
           },

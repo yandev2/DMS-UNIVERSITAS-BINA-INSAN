@@ -90,7 +90,10 @@ export const globalApiRateLimiter = createRateLimiter({
   skip: (c) =>
     c.req.path === '/api/v1/health' ||
     c.req.path.startsWith('/api/v1/health/') ||
-    c.req.path.startsWith('/api/v1/internal/'),
+    c.req.path.startsWith('/api/v1/internal/') ||
+    (c.req.method === 'PUT' &&
+      c.req.path.startsWith('/api/v1/system/backups/upload/') &&
+      c.req.path.includes('/chunk/')),
 });
 
 /** Layer 2A: Burst guard per IP pada endpoint login (menahan flood scrypt CPU DoS) */

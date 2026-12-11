@@ -927,6 +927,78 @@ export async function deletePostPhoto(
   return getAdminPostDetail(postId, actor);
 }
 
+export async function updatePostPhoto(
+  postId: number,
+  photoId: number,
+  input: { caption?: string | null; isCover?: boolean },
+  actor: AuthUserContext,
+  meta: ClientMeta,
+) {
+  const post = await getAdminPostDetail(postId, actor);
+  if (!post.permissions.canEdit) {
+    throw new ForbiddenError('Anda tidak berwenang mengubah metadata foto pada berita ini.');
+  }
+
+  const [photo] = await db
+    .select()
+    .from(postPhotos)
+    .where(and(eq(postPhotos.id, photoId), eq(postPhotos.postId, postId)))
+    .limit(1);
+  if (!photo) throw new NotFoundError('Foto tidak ditemukan.');
+
+  const normalizedCaption =
+    input.caption !== undefined
+      ? input.caption && input.caption.trim().length > 0
+        ? input.caption.trim()
+        : null
+      : undefined;
+
+  await db.transaction(async (tx) => {
+    if (input.isCover === true) {
+      await tx.update(postPhotos).set({ isCover: false }).where(eq(postPhotos.postId, postId));
+    }
+
+    const photoPatch: Partial<typeof postPhotos.$inferInsert> = {};
+    if (normalizedCaption !== undefined) {
+      photoPatch.caption = normalizedCaption;
+      photoPatch.altText = normalizedCaption ?? post.title;
+    }
+    if (input.isCover === true) {
+      photoPatch.isCover = true;
+    }
+
+    if (Object.keys(photoPatch).length > 0) {
+      await tx.update(postPhotos).set(photoPatch).where(eq(postPhotos.id, photoId));
+    }
+
+    if (input.isCover === true) {
+      await tx
+        .update(posts)
+        .set({
+          thumbnailUrl: photo.thumbnailPath ?? photo.filePath,
+          updatedAt: new Date(),
+        })
+        .where(eq(posts.id, postId));
+    }
+  });
+
+  await recordAuditLog({
+    logName: 'post',
+    event: 'photo_updated',
+    description: `${actor.name} memperbarui metadata foto #${photoId} pada berita #${postId}`,
+    subjectType: 'post',
+    subjectId: postId,
+    newValues: {
+      photoId,
+      ...(normalizedCaption !== undefined ? { caption: normalizedCaption } : {}),
+      ...(input.isCover !== undefined ? { isCover: input.isCover } : {}),
+    },
+    context: { causerId: actor.id, ipAddress: meta.ipAddress, userAgent: meta.userAgent },
+  });
+
+  return getAdminPostDetail(postId, actor);
+}
+
 // ======================== PUBLIC NEWS PORTAL & STREAMING ZIP ========================
 export async function listPublicPosts(query: PublicPostsQuery) {
   const conditions: SQL[] = [eq(posts.status, 'published'), isNull(posts.deletedAt)];

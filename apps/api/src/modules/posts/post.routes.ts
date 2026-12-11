@@ -9,6 +9,7 @@ import {
   postListQuerySchema,
   publicPostsQuerySchema,
   updatePostCategorySchema,
+  updatePostPhotoSchema,
   updatePostSchema,
 } from '@dms/shared';
 import {
@@ -134,6 +135,23 @@ export const adminPostRoutes = new Hono<{ Variables: AppVariables }>()
     );
     return c.json(ok(result), 201);
   })
+  .patch(
+    '/:id/photos/:photoId',
+    requirePermission('update:post'),
+    zValidator('json', updatePostPhotoSchema),
+    async (c) => {
+      const id = parsePositiveId(c.req.param('id'), 'berita');
+      const photoId = parsePositiveId(c.req.param('photoId'), 'foto');
+      const updated = await postService.updatePostPhoto(
+        id,
+        photoId,
+        c.req.valid('json'),
+        c.get('authUser'),
+        getClientMeta(c),
+      );
+      return c.json(ok(updated));
+    },
+  )
   .delete('/:id/photos/:photoId', requirePermission('update:post'), async (c) => {
     const id = parsePositiveId(c.req.param('id'), 'berita');
     const photoId = parsePositiveId(c.req.param('photoId'), 'foto');

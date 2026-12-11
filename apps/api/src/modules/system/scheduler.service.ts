@@ -2,6 +2,7 @@ import { and, eq, isNotNull, isNull } from 'drizzle-orm';
 import { documents, notifications, reminderLogs, users } from '@dms/db/schema';
 import { recordAuditLog } from '../../core/audit/audit-logger.js';
 import { db } from '../../core/db.js';
+import { cleanupStaleBackupUploadDirs } from '../../core/files/storage.js';
 import { getJakartaDateIso } from '../borang/assessor-portal.service.js';
 import { cleanupExpiredBulkExports } from '../exports/export.service.js';
 
@@ -131,12 +132,16 @@ export async function runExpiryRemindersJob(): Promise<{
  * Job Scheduler 02:00 WIB harian: menandai berkas ekspor > 24 jam sebagai kadaluarsa (mengunci akses unduh).
  */
 export async function runCleanupExportsJob() {
-  const res = await cleanupExpiredBulkExports();
+  const [res, cleanedUploadDirs] = await Promise.all([
+    cleanupExpiredBulkExports(),
+    cleanupStaleBackupUploadDirs().catch(() => 0),
+  ]);
+  const summary = { ...res, cleanedUploadDirs };
   await recordAuditLog({
     logName: 'scheduler',
     event: 'cleanup_exports_ran',
-    description: `Scheduler 02:00 WIB menandai ${res.markedExpired} entri ekspor melewati batas 24 jam sebagai kadaluarsa.`,
-    newValues: res,
+    description: `Scheduler 02:00 WIB menandai ${res.markedExpired} entri ekspor kadaluarsa & membersihkan ${cleanedUploadDirs} sesi unggah backup terbengkalai.`,
+    newValues: summary,
   });
-  return res;
+  return summary;
 }

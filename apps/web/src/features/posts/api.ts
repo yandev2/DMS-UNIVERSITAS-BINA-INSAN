@@ -267,6 +267,38 @@ export function useUploadPostPhotoMutation(postId: number) {
   });
 }
 
+export function useUpdatePostPhotoMutation(postId: number) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async ({
+      photoId,
+      caption,
+      isCover,
+    }: {
+      photoId: number;
+      caption?: string | null;
+      isCover?: boolean;
+    }) => {
+      const res = await apiClient.api.v1.posts[':id'].photos[':photoId'].$patch({
+        param: { id: String(postId), photoId: String(photoId) },
+        json: {
+          ...(caption !== undefined ? { caption } : {}),
+          ...(isCover !== undefined ? { isCover } : {}),
+        },
+      });
+      if (!res.ok) throw new Error(await readError(res, 'Gagal memperbarui metadata foto'));
+      return res.json();
+    },
+    onSuccess: async () => {
+      await Promise.all([
+        qc.invalidateQueries({ queryKey: postCmsQueryKeys.adminAll }),
+        qc.invalidateQueries({ queryKey: ['public', 'posts'] }),
+        qc.invalidateQueries({ queryKey: postCmsQueryKeys.publicLanding }),
+      ]);
+    },
+  });
+}
+
 export function useDeletePostPhotoMutation(postId: number) {
   const qc = useQueryClient();
   return useMutation({

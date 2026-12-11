@@ -1,9 +1,11 @@
+import { Readable } from 'node:stream';
 import { Hono } from 'hono';
 import { zValidator } from '@hono/zod-validator';
 import {
   auditLogQuerySchema,
   backupScheduleSchema,
   createBackupSchema,
+  initBackupUploadSchema,
   PERMISSIONS,
   restoreBackupSchema,
 } from '@dms/shared';
@@ -42,12 +44,13 @@ export const systemRoutes = new Hono<{ Variables: AppVariables }>()
     return c.json(ok(data));
   })
   .get('/backups', async (c) => {
-    const [archives, schedule, jobStatus] = await Promise.all([
+    const [archives, schedule, jobStatus, lastScheduledRun] = await Promise.all([
       systemService.listBackups(c.get('authUser')),
       systemService.getBackupSchedule(),
       systemService.getBackupJobStatus(),
+      systemService.getLastScheduledBackupRun(),
     ]);
-    return c.json(ok({ archives, schedule, jobStatus }));
+    return c.json(ok({ archives, schedule, jobStatus, lastScheduledRun }));
   })
   .post('/backups', zValidator('json', createBackupSchema), async (c) => {
     const created = await systemService.createBackupArchive(
@@ -65,17 +68,89 @@ export const systemRoutes = new Hono<{ Variables: AppVariables }>()
     );
     return c.json(ok(updated));
   })
+  .post('/backups/upload/init', zValidator('json', initBackupUploadSchema), async (c) => {
+    const session = await systemService.initBackupChunkedUpload(
+      c.req.valid('json'),
+      c.get('authUser'),
+    );
+    return c.json(ok(session), 201);
+  })
+  .put('/backups/upload/:uploadId/chunk/:index', async (c) => {
+    const uploadId = c.req.param('uploadId');
+    const chunkIndex = Number(c.req.param('index'));
+    const rawBuf = Buffer.from(await c.req.arrayBuffer());
+    const result = await systemService.receiveBackupUploadChunk(
+      uploadId,
+      chunkIndex,
+      rawBuf,
+      c.get('authUser'),
+    );
+    return c.json(ok(result));
+  })
+  .post('/backups/upload/:uploadId/complete', async (c) => {
+    const uploadId = c.req.param('uploadId');
+    const completed = await systemService.completeBackupChunkedUpload(
+      uploadId,
+      c.get('authUser'),
+      getClientMeta(c),
+    );
+    return c.json(ok(completed), 201);
+  })
+  .delete('/backups/upload/:uploadId', async (c) => {
+    const uploadId = c.req.param('uploadId');
+    const aborted = await systemService.abortBackupChunkedUpload(uploadId, c.get('authUser'));
+    return c.json(ok(aborted));
+  })
   .get('/backups/:fileName/download', async (c) => {
-    const file = await systemService.downloadBackupArchive(
+    const file = await systemService.downloadBackupArchiveStream(
       c.req.param('fileName'),
       c.get('authUser'),
     );
-    return new Response(new Uint8Array(file.buffer), {
+    const total = file.sizeBytes;
+    const rangeHeader = c.req.header('range');
+
+    const baseHeaders: Record<string, string> = {
+      'Content-Type': 'application/zip',
+      'Content-Disposition': `attachment; filename="${file.fileName}"`,
+      'Accept-Ranges': 'bytes',
+      'X-Content-Type-Options': 'nosniff',
+      'Cache-Control': 'no-store',
+    };
+
+    if (rangeHeader) {
+      const m = /^bytes=(\d*)-(\d*)$/i.exec(rangeHeader.trim());
+      if (m) {
+        const start = m[1] ? Number(m[1]) : 0;
+        const end = m[2] ? Math.min(Number(m[2]), total - 1) : total - 1;
+        if (
+          Number.isInteger(start) &&
+          Number.isInteger(end) &&
+          start >= 0 &&
+          end >= start &&
+          start < total
+        ) {
+          const chunkLen = end - start + 1;
+          const nodeStream = file.openStream({ start, end });
+          const webStream = Readable.toWeb(nodeStream) as ReadableStream<Uint8Array>;
+          return new Response(webStream, {
+            status: 206,
+            headers: {
+              ...baseHeaders,
+              'Content-Range': `bytes ${start}-${end}/${total}`,
+              'Content-Length': String(chunkLen),
+            },
+          });
+        }
+      }
+    }
+
+    const nodeStream = file.openStream();
+    const webStream = Readable.toWeb(nodeStream) as ReadableStream<Uint8Array>;
+    return new Response(webStream, {
+      status: 200,
       headers: {
-        'Content-Type': 'application/zip',
-        'Content-Disposition': `attachment; filename="${file.fileName}"`,
-        'X-Content-Type-Options': 'nosniff',
-        'Cache-Control': 'no-store',
+        ...baseHeaders,
+        'Content-Length': String(total),
       },
     });
   })

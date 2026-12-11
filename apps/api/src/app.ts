@@ -49,6 +49,7 @@ import { unitRoutes } from './modules/units/unit.routes.js';
 import { userRoutes } from './modules/users/user.routes.js';
 
 const JSON_BODY_LIMIT_BYTES = 2 * 1024 * 1024; // 2 MB untuk payload JSON standar
+const CHUNK_UPLOAD_BODY_LIMIT_BYTES = 12 * 1024 * 1024; // 12 MB untuk chunk binary backup upload
 const MULTIPART_BODY_LIMIT_BYTES = 60 * 1024 * 1024; // 60 MB untuk upload file (selaras Caddyfile)
 const SAFE_REQUEST_ID_RE = /^[A-Za-z0-9_-]{8,64}$/;
 
@@ -110,9 +111,15 @@ export function createApp() {
   app.use('/api/v1/*', requireTrustedOrigin);
   app.use('/api/v1/*', (c, next) => {
     const contentType = c.req.header('content-type')?.toLowerCase() ?? '';
+    const isBackupChunkRoute =
+      c.req.method === 'PUT' &&
+      c.req.path.startsWith('/api/v1/system/backups/upload/') &&
+      c.req.path.includes('/chunk/');
     const maxSize = contentType.includes('multipart/form-data')
       ? MULTIPART_BODY_LIMIT_BYTES
-      : JSON_BODY_LIMIT_BYTES;
+      : isBackupChunkRoute
+        ? CHUNK_UPLOAD_BODY_LIMIT_BYTES
+        : JSON_BODY_LIMIT_BYTES;
     return bodyLimit({
       maxSize,
       onError: (ctx) =>

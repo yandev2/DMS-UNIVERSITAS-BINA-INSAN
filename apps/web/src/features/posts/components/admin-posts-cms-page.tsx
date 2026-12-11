@@ -9,21 +9,26 @@ import {
   type PostStatus,
 } from '@dms/shared';
 import {
+  Check,
   ExternalLink,
   FileText,
   FolderPlus,
   Globe,
   Image as ImageIcon,
+  Loader2,
   Newspaper,
   Pencil,
   Plus,
   ShieldCheck,
+  Star,
   Trash2,
+  X,
 } from 'lucide-react';
 import { AutoAlert } from '@/components/shared/auto-alert';
 import { ConfirmDialog } from '@/components/shared/confirm-dialog';
 import { FormDialog } from '@/components/shared/form-dialog';
 import { PageHeader } from '@/components/shared/page-header';
+import { SavingBeamOverlay } from '@/components/shared/saving-beam-overlay';
 import { SegmentedTabs } from '@/components/shared/segmented-tabs';
 import { ServerDataTable, type DmsTableFeatures } from '@/components/shared/server-data-table';
 import { StatusBadge, type StatusTone } from '@/components/shared/status-badge';
@@ -37,6 +42,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select } from '@/components/ui/select';
 import { Skeleton } from '@/components/ui/skeleton';
+import { Textarea } from '@/components/ui/textarea';
 import { useCurrentUserQuery } from '@/features/auth/api';
 import { useDocumentsListQuery } from '@/features/documents/api';
 import { useAcademicYearsQuery, useUnitsQuery } from '@/features/master/api';
@@ -53,6 +59,7 @@ import {
   usePostCategoriesQuery,
   useUpdatePostCategoryMutation,
   useUpdatePostMutation,
+  useUpdatePostPhotoMutation,
 } from '../api';
 import { CmsLandingSettingsEditor } from './cms-landing-settings-editor';
 import { PostDetailManagePanel } from './post-detail-manage-panel';
@@ -153,6 +160,11 @@ export function AdminPostsCmsPage({ initialSearch }: { initialSearch?: PostsInit
   const [draftDocId, setDraftDocId] = useState('');
   const [draftDocLabel, setDraftDocLabel] = useState('');
   const [isUploadingPhotos, setIsUploadingPhotos] = useState(false);
+  const [saveProgress, setSaveProgress] = useState<{
+    title: string;
+    description: string;
+    percent: number;
+  } | null>(null);
   const [modNote, setModNote] = useState('');
 
   // Category form fields
@@ -178,6 +190,9 @@ export function AdminPostsCmsPage({ initialSearch }: { initialSearch?: PostsInit
   const detailQuery = useAdminPostDetailQuery(selectedPostId);
   const editDetailQuery = useAdminPostDetailQuery(editingPostId);
   const deleteEditPhoto = useDeletePostPhotoMutation(editingPostId ?? 0);
+  const updateEditPhoto = useUpdatePostPhotoMutation(editingPostId ?? 0);
+  const [editingPhotoId, setEditingPhotoId] = useState<number | null>(null);
+  const [editingPhotoCaption, setEditingPhotoCaption] = useState('');
   const categoriesQuery = usePostCategoriesQuery();
   const unitsQuery = useUnitsQuery();
   const yearsQuery = useAcademicYearsQuery();
@@ -553,13 +568,31 @@ export function AdminPostsCmsPage({ initialSearch }: { initialSearch?: PostsInit
 
     try {
       const isEditMode = editingPostId !== null;
+      const totalPhotos = queuedPhotos.length;
+
+      setSaveProgress({
+        title: isEditMode ? 'Menyimpan Perubahan Warta...' : 'Menyimpan Naskah Warta...',
+        description:
+          totalPhotos > 0
+            ? `Menyimpan data berita sebelum mengunggah ${totalPhotos} foto dokumentasi.`
+            : 'Mengirim naskah berita dan pengaturan publikasi ke server DMS.',
+        percent: totalPhotos > 0 ? 20 : 55,
+      });
+
       const saved = isEditMode
         ? await updatePost.mutateAsync({ id: editingPostId, input: parsed.data })
         : await createPost.mutateAsync(parsed.data);
 
-      if (queuedPhotos.length > 0) {
+      if (totalPhotos > 0) {
         setIsUploadingPhotos(true);
-        for (const p of queuedPhotos) {
+        for (let idx = 0; idx < queuedPhotos.length; idx++) {
+          const p = queuedPhotos[idx];
+          if (!p) continue;
+          setSaveProgress({
+            title: `Mengunggah Foto ${idx + 1} dari ${totalPhotos}...`,
+            description: p.file.name,
+            percent: Math.round(25 + ((idx + 0.5) / totalPhotos) * 70),
+          });
           const fd = new FormData();
           fd.append('file', p.file);
           if (p.caption.trim()) fd.append('caption', p.caption.trim());
@@ -570,10 +603,15 @@ export function AdminPostsCmsPage({ initialSearch }: { initialSearch?: PostsInit
             body: fd,
           });
         }
+        setSaveProgress({
+          title: 'Menyelesaikan Penyimpanan...',
+          description: 'Memperbarui daftar warta dan galeri dokumentasi.',
+          percent: 100,
+        });
         setIsUploadingPhotos(false);
       }
 
-      const uploadedCount = queuedPhotos.length;
+      const uploadedCount = totalPhotos;
       setShowPostForm(false);
       setEditingPostId(null);
       hydratedEditIdRef.current = null;
@@ -602,6 +640,8 @@ export function AdminPostsCmsPage({ initialSearch }: { initialSearch?: PostsInit
               ? 'Gagal memperbarui berita'
               : 'Gagal membuat berita',
       });
+    } finally {
+      setSaveProgress(null);
     }
   };
 
@@ -724,6 +764,9 @@ export function AdminPostsCmsPage({ initialSearch }: { initialSearch?: PostsInit
           <FormDialog
             open={showPostForm}
             onOpenChange={(open) => {
+              if (!open && (createPost.isPending || updatePost.isPending || isUploadingPhotos)) {
+                return;
+              }
               setShowPostForm(open);
               if (!open) {
                 setEditingPostId(null);
@@ -804,13 +847,12 @@ export function AdminPostsCmsPage({ initialSearch }: { initialSearch?: PostsInit
 
                       <div className="space-y-1">
                         <Label htmlFor="p-excerpt">Ringkasan / Abstrak Berita (Excerpt)</Label>
-                        <textarea
+                        <Textarea
                           id="p-excerpt"
                           rows={2}
                           placeholder="Tuliskan 1-2 kalimat ringkasan kegiatan yang menarik untuk ditampilkan pada kartu feed portal publik..."
                           value={excerpt}
                           onChange={(e) => setExcerpt(e.target.value)}
-                          className="w-full rounded-md border border-input bg-background px-3 py-2 text-xs"
                         />
                       </div>
 
@@ -852,40 +894,167 @@ export function AdminPostsCmsPage({ initialSearch }: { initialSearch?: PostsInit
                           <div className="text-[11px] font-semibold text-muted-foreground">
                             Foto Tersimpan ({editDetailQuery.data.photos.length})
                           </div>
-                          <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3">
-                            {editDetailQuery.data.photos.map((p) => (
-                              <div
-                                key={p.id}
-                                className="overflow-hidden rounded-md border border-border bg-card"
-                              >
-                                <img
-                                  src={resolveApiMediaUrl(p.thumbnailUrl || p.fileUrl) ?? ''}
-                                  alt={p.originalFileName}
-                                  className="h-24 w-full object-cover"
-                                  loading="lazy"
-                                />
-                                <div className="flex items-center justify-between gap-1 px-2 py-1.5 text-[11px]">
-                                  <span
-                                    className="truncate text-muted-foreground"
-                                    title={p.caption || p.originalFileName}
-                                  >
-                                    {p.isCover ? '★ Cover • ' : ''}
-                                    {p.caption || p.originalFileName}
-                                  </span>
-                                  <Button
-                                    type="button"
-                                    size="icon"
-                                    variant="ghost"
-                                    className="h-6 w-6 shrink-0 text-destructive"
-                                    aria-label={`Hapus foto ${p.originalFileName}`}
-                                    disabled={deleteEditPhoto.isPending}
-                                    onClick={() => void deleteEditPhoto.mutateAsync(p.id)}
-                                  >
-                                    <Trash2 className="h-3 w-3" />
-                                  </Button>
+                          <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
+                            {editDetailQuery.data.photos.map((p) => {
+                              const isEditingCaption = editingPhotoId === p.id;
+                              const isBusy = updateEditPhoto.isPending || deleteEditPhoto.isPending;
+
+                              const handleSaveCaption = async () => {
+                                await updateEditPhoto.mutateAsync({
+                                  photoId: p.id,
+                                  caption: editingPhotoCaption.trim() || null,
+                                });
+                                setEditingPhotoId(null);
+                                setEditingPhotoCaption('');
+                              };
+
+                              return (
+                                <div
+                                  key={p.id}
+                                  className={`flex flex-col overflow-hidden rounded-md border bg-card transition-colors ${
+                                    p.isCover
+                                      ? 'border-primary/60 ring-1 ring-primary/20'
+                                      : 'border-border'
+                                  }`}
+                                >
+                                  <div className="relative">
+                                    <img
+                                      src={resolveApiMediaUrl(p.thumbnailUrl || p.fileUrl) ?? ''}
+                                      alt={p.caption || p.originalFileName}
+                                      className="h-28 w-full object-cover object-center"
+                                      loading="lazy"
+                                    />
+                                    {p.isCover ? (
+                                      <span className="absolute left-2 top-2 inline-flex items-center gap-1 rounded-md bg-primary px-2 py-0.5 text-[10px] font-semibold text-primary-foreground shadow-xs">
+                                        <Star className="h-2.5 w-2.5 fill-current" />
+                                        <span>Sampul</span>
+                                      </span>
+                                    ) : null}
+                                  </div>
+
+                                  <div className="flex flex-1 flex-col justify-between gap-2 p-2 text-[11px]">
+                                    {isEditingCaption ? (
+                                      <div className="space-y-1.5">
+                                        <Input
+                                          value={editingPhotoCaption}
+                                          placeholder="Keterangan / judul foto..."
+                                          aria-label="Edit keterangan foto"
+                                          className="h-7 text-xs"
+                                          autoFocus
+                                          onChange={(e) => setEditingPhotoCaption(e.target.value)}
+                                          onKeyDown={(e) => {
+                                            if (e.key === 'Enter') {
+                                              e.preventDefault();
+                                              void handleSaveCaption();
+                                            } else if (e.key === 'Escape') {
+                                              setEditingPhotoId(null);
+                                              setEditingPhotoCaption('');
+                                            }
+                                          }}
+                                        />
+                                        <div className="flex items-center justify-end gap-1">
+                                          <Button
+                                            type="button"
+                                            size="sm"
+                                            variant="ghost"
+                                            className="h-6 px-2 text-[10.5px]"
+                                            disabled={isBusy}
+                                            onClick={() => {
+                                              setEditingPhotoId(null);
+                                              setEditingPhotoCaption('');
+                                            }}
+                                          >
+                                            <X className="h-3 w-3" />
+                                            <span>Batal</span>
+                                          </Button>
+                                          <Button
+                                            type="button"
+                                            size="sm"
+                                            className="h-6 px-2 text-[10.5px]"
+                                            disabled={isBusy}
+                                            onClick={() => void handleSaveCaption()}
+                                          >
+                                            <Check className="h-3 w-3" />
+                                            <span>Simpan</span>
+                                          </Button>
+                                        </div>
+                                      </div>
+                                    ) : (
+                                      <div
+                                        className="line-clamp-2 min-h-[2rem] text-xs leading-snug text-foreground"
+                                        title={p.caption || p.originalFileName}
+                                      >
+                                        {p.caption ? (
+                                          p.caption
+                                        ) : (
+                                          <span className="italic text-muted-foreground">
+                                            {p.originalFileName}
+                                          </span>
+                                        )}
+                                      </div>
+                                    )}
+
+                                    <div className="flex items-center justify-between gap-1 border-t border-border/60 pt-1.5">
+                                      {p.isCover ? (
+                                        <span className="inline-flex items-center gap-1 text-[10.5px] font-medium text-primary">
+                                          <Star className="h-3 w-3 fill-current" />
+                                          <span>Sampul Utama</span>
+                                        </span>
+                                      ) : (
+                                        <Button
+                                          type="button"
+                                          size="sm"
+                                          variant="outline"
+                                          className="h-6 gap-1 px-2 text-[10.5px]"
+                                          disabled={isBusy}
+                                          onClick={() =>
+                                            void updateEditPhoto.mutateAsync({
+                                              photoId: p.id,
+                                              isCover: true,
+                                            })
+                                          }
+                                        >
+                                          <Star className="h-2.5 w-2.5" />
+                                          <span>Jadikan Sampul</span>
+                                        </Button>
+                                      )}
+
+                                      <div className="flex items-center gap-0.5">
+                                        {!isEditingCaption ? (
+                                          <Button
+                                            type="button"
+                                            size="icon"
+                                            variant="ghost"
+                                            className="h-6 w-6 text-muted-foreground hover:text-foreground"
+                                            aria-label={`Edit keterangan foto ${p.originalFileName}`}
+                                            title="Edit keterangan / judul foto"
+                                            disabled={isBusy}
+                                            onClick={() => {
+                                              setEditingPhotoId(p.id);
+                                              setEditingPhotoCaption(p.caption ?? '');
+                                            }}
+                                          >
+                                            <Pencil className="h-3 w-3" />
+                                          </Button>
+                                        ) : null}
+                                        <Button
+                                          type="button"
+                                          size="icon"
+                                          variant="ghost"
+                                          className="h-6 w-6 shrink-0 text-destructive"
+                                          aria-label={`Hapus foto ${p.originalFileName}`}
+                                          title="Hapus foto"
+                                          disabled={isBusy}
+                                          onClick={() => void deleteEditPhoto.mutateAsync(p.id)}
+                                        >
+                                          <Trash2 className="h-3 w-3" />
+                                        </Button>
+                                      </div>
+                                    </div>
+                                  </div>
                                 </div>
-                              </div>
-                            ))}
+                              );
+                            })}
                           </div>
                         </div>
                       ) : null}
@@ -1299,6 +1468,7 @@ export function AdminPostsCmsPage({ initialSearch }: { initialSearch?: PostsInit
                     type="button"
                     size="sm"
                     variant="outline"
+                    disabled={createPost.isPending || updatePost.isPending || isUploadingPhotos}
                     onClick={() => {
                       setShowPostForm(false);
                       setEditingPostId(null);
@@ -1312,16 +1482,36 @@ export function AdminPostsCmsPage({ initialSearch }: { initialSearch?: PostsInit
                     size="sm"
                     disabled={createPost.isPending || updatePost.isPending || isUploadingPhotos}
                   >
-                    {createPost.isPending || updatePost.isPending || isUploadingPhotos
-                      ? 'Menyimpan...'
-                      : editingPostId !== null
-                        ? 'Simpan Perubahan'
-                        : 'Simpan Berita'}
+                    {createPost.isPending || updatePost.isPending || isUploadingPhotos ? (
+                      <>
+                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                        <span>Menyimpan...</span>
+                      </>
+                    ) : editingPostId !== null ? (
+                      'Simpan Perubahan'
+                    ) : (
+                      'Simpan Berita'
+                    )}
                   </Button>
                 </div>
               </form>
             )}
           </FormDialog>
+
+          <SavingBeamOverlay
+            open={createPost.isPending || updatePost.isPending || isUploadingPhotos}
+            title={
+              saveProgress?.title ??
+              (editingPostId !== null
+                ? 'Menyimpan Perubahan Warta...'
+                : 'Menyimpan Naskah Warta...')
+            }
+            description={
+              saveProgress?.description ??
+              'Mohon tunggu, sistem sedang mengirim data ke server DMS.'
+            }
+            progress={saveProgress?.percent}
+          />
 
           {/* Selected Post Photo Manager & Moderation Panel */}
           <FormDialog

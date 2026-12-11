@@ -118,6 +118,17 @@ export const moderatePostSchema = z
 
 export type ModeratePostInput = z.infer<typeof moderatePostSchema>;
 
+export const updatePostPhotoSchema = z
+  .object({
+    caption: z.string().trim().max(255).nullable().optional(),
+    isCover: z.boolean().optional(),
+  })
+  .refine((data) => data.caption !== undefined || data.isCover !== undefined, {
+    message: 'Minimal satu perubahan metadata foto (caption atau isCover) wajib dikirim.',
+  });
+
+export type UpdatePostPhotoInput = z.infer<typeof updatePostPhotoSchema>;
+
 export const updateLandingPageSettingsSchema = z.object({
   universityName: z.string().trim().min(2).max(255).optional(),
   universityAcronym: z.string().trim().min(2).max(20).optional(),

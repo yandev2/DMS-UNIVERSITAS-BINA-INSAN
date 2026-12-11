@@ -1,6 +1,7 @@
 import type { ChangeEvent, InputHTMLAttributes } from 'react';
 import { cn } from '@/lib/utils';
 import { DatePicker } from './date-picker';
+import { TimePicker } from './time-picker';
 
 export type InputProps = InputHTMLAttributes<HTMLInputElement>;
 
@@ -21,6 +22,29 @@ export function Input({ className, type = 'text', value, onChange, ...props }: I
             const syntheticEvent = {
               target: { value: nextIso, name: props.name ?? '' },
               currentTarget: { value: nextIso, name: props.name ?? '' },
+            } as ChangeEvent<HTMLInputElement>;
+            onChange(syntheticEvent);
+          }
+        }}
+      />
+    );
+  }
+
+  if (type === 'time') {
+    return (
+      <TimePicker
+        id={props.id}
+        name={props.name}
+        value={typeof value === 'string' ? value : ''}
+        disabled={props.disabled}
+        required={props.required}
+        aria-label={props['aria-label']}
+        className={className}
+        onChange={(nextTime) => {
+          if (onChange) {
+            const syntheticEvent = {
+              target: { value: nextTime, name: props.name ?? '' },
+              currentTarget: { value: nextTime, name: props.name ?? '' },
             } as ChangeEvent<HTMLInputElement>;
             onChange(syntheticEvent);
           }

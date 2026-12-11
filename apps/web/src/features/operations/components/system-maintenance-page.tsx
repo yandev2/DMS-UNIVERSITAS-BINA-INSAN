@@ -31,7 +31,9 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select } from '@/components/ui/select';
+import { TimePicker } from '@/components/ui/time-picker';
 import { useCurrentUserQuery } from '@/features/auth/api';
+import { BackupUploadCard } from '@/features/operations/components/backup-upload-card';
 import {
   getBackupDownloadUrl,
   useBackupsQuery,
@@ -850,7 +852,7 @@ export function SystemMaintenancePage() {
                         {
                           id: 'scheduled-backup',
                           title: 'Evaluasi Jadwal Backup Otomatis',
-                          cron: 'Setiap jam (0 * * * * WIB)',
+                          cron: 'Setiap 5 menit (*/5 * * * * WIB) — eksekusi sesuai frekuensi & jam',
                         },
                       ] as const
                     ).map((job) => (
@@ -912,11 +914,27 @@ export function SystemMaintenancePage() {
                 </CardContent>
               </Card>
 
+              <BackupUploadCard
+                disabled={isJobProcessing}
+                onUploaded={(res) => {
+                  void backupsQuery.refetch();
+                  setFeedback({
+                    type: 'success',
+                    text: `Arsip eksternal ${res.fileName} (${res.mode === 'full' ? 'Full Backup' : 'DB Only'}, ${formatBytes(res.sizeBytes)}) berhasil diunggah & terverifikasi. Siap di-restore dari daftar arsip.`,
+                  });
+                }}
+                onError={(msg) => setFeedback({ type: 'error', text: msg })}
+                onRefreshArchives={() => {
+                  void backupsQuery.refetch();
+                }}
+              />
+
               <Card>
                 <CardHeader>
                   <CardTitle>Jadwal Backup Otomatis</CardTitle>
                   <CardDescription>
-                    Disimpan di tabel <code>settings</code> dan dievaluasi tiap jam oleh worker.
+                    Disimpan di tabel <code>settings</code> dan dievaluasi setiap 5 menit (WIB) oleh
+                    worker agar berjalan tepat pada hari &amp; jam yang dikonfigurasi.
                   </CardDescription>
                 </CardHeader>
                 <CardContent>
@@ -951,13 +969,14 @@ export function SystemMaintenancePage() {
                       </div>
                       <div className="space-y-1">
                         <Label htmlFor="bk-time">Jam (WIB)</Label>
-                        <Input
+                        <TimePicker
                           id="bk-time"
+                          aria-label="Jam backup otomatis (WIB)"
                           value={effectiveSchedule.timeWib}
-                          onChange={(e) =>
-                            setScheduleDraft({ ...effectiveSchedule, timeWib: e.target.value })
+                          onChange={(nextTime) =>
+                            setScheduleDraft({ ...effectiveSchedule, timeWib: nextTime })
                           }
-                          placeholder="02:30"
+                          required
                         />
                       </div>
                     </div>
@@ -996,6 +1015,34 @@ export function SystemMaintenancePage() {
                         />
                       </div>
                     </div>
+
+                    {effectiveSchedule.enabled ? (
+                      <div className="rounded-md border border-border bg-muted/30 px-3 py-2 text-[11px] leading-relaxed text-muted-foreground">
+                        <div>
+                          Jadwal aktif:{' '}
+                          <span className="font-semibold text-foreground">
+                            {effectiveSchedule.frequency === 'weekly'
+                              ? 'Setiap Minggu'
+                              : 'Setiap Hari'}{' '}
+                            pukul {effectiveSchedule.timeWib} WIB
+                          </span>{' '}
+                          ({effectiveSchedule.mode === 'full' ? 'Full Backup' : 'Database Only'},
+                          retensi {effectiveSchedule.retentionDays} hari).
+                        </div>
+                        {backupsQuery.data?.lastScheduledRun ? (
+                          <div className="mt-1 truncate">
+                            Terakhir jalan otomatis:{' '}
+                            <span className="font-medium text-foreground">
+                              {new Date(
+                                backupsQuery.data.lastScheduledRun.executedAt,
+                              ).toLocaleString('id-ID', { timeZone: 'Asia/Jakarta' })}{' '}
+                              WIB
+                            </span>{' '}
+                            ({backupsQuery.data.lastScheduledRun.fileName})
+                          </div>
+                        ) : null}
+                      </div>
+                    ) : null}
 
                     <Button
                       type="submit"

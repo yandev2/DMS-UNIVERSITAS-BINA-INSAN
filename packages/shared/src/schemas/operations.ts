@@ -91,3 +91,34 @@ export const backupScheduleSchema = z
   .strict();
 
 export type BackupScheduleConfig = z.infer<typeof backupScheduleSchema>;
+
+export const BACKUP_UPLOAD_MAX_BYTES = 10 * 1024 * 1024 * 1024; // 10 GB
+export const BACKUP_UPLOAD_DEFAULT_CHUNK_BYTES = 5 * 1024 * 1024; // 5 MB (aman di bawah batas Nginx 15m)
+export const BACKUP_UPLOAD_MAX_CHUNK_BYTES = 10 * 1024 * 1024; // 10 MB
+
+export const initBackupUploadSchema = z
+  .object({
+    fileName: z
+      .string()
+      .trim()
+      .min(5, 'Nama berkas backup wajib minimal 5 karakter.')
+      .max(200, 'Nama berkas backup maksimal 200 karakter.')
+      .refine((v) => v.toLowerCase().endsWith('.zip'), {
+        message: 'Berkas backup wajib berformat .zip.',
+      }),
+    totalSizeBytes: z.coerce
+      .number()
+      .int()
+      .positive('Ukuran berkas harus lebih besar dari 0 byte.')
+      .max(BACKUP_UPLOAD_MAX_BYTES, 'Ukuran unggah via browser maksimal 10 GB.'),
+    chunkSizeBytes: z.coerce
+      .number()
+      .int()
+      .min(256 * 1024, 'Ukuran chunk minimal 256 KB.')
+      .max(BACKUP_UPLOAD_MAX_CHUNK_BYTES, 'Ukuran chunk maksimal 10 MB.')
+      .default(BACKUP_UPLOAD_DEFAULT_CHUNK_BYTES),
+    totalChunks: z.coerce.number().int().min(1).max(40_960),
+  })
+  .strict();
+
+export type InitBackupUploadInput = z.infer<typeof initBackupUploadSchema>;
